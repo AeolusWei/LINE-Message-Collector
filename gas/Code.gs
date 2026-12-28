@@ -1,10 +1,12 @@
 // LINE Message Collector | Google Apps Script receiver
 // HTTP JSON upload contract and Reader schema.
 // See README.md before enabling cleanup. No private values in source.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const BATCH_RE = /^LINE_BATCH_\d{4}-\d{2}-\d{2}_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jsonl$/;
 const DAILY_RE = /^LINE_(\d{4}-\d{2}-\d{2})_[A-Za-z0-9_-]+\.jsonl$/;
 const LOG_RE = /^GAS_(\d{4}-\d{2}-\d{2})\.log$/;
+const EMAIL_RECEIPT_PREFIX = 'EMAIL_RECEIPT_';
+const EMAIL_RECEIPT_LIMIT = 1000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 function result(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
@@ -20,27 +22,41 @@ function flag_(p,k,d) {
   if (v !== 'true' && v !== 'false') throw Error('Invalid property: '+k);
   return v === 'true';
 }
+// Email and Drive are independent destinations. Only operator-controlled properties
+// determine the recipient; untrusted HTTP requests cannot override this address.
+function emailAddress_(s) {
+  return typeof s==='string' && s.length<=254 &&
+    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z0-9-]{2,63}$/.test(s) &&
+    !s.includes('..');
+}
+function destinations_(p) {
+  const saveToDrive=flag_(p,'SAVE_TO_DRIVE','true'),sendEmail=flag_(p,'SEND_EMAIL','false');
+  const emailTo=(p.EMAIL_TO||'').trim();
+  return {saveToDrive,sendEmail,emailTo};
+}
 function uploadConfig_() {
   const p=settings_();
-  return {folderId:(p.FOLDER_ID||'').trim(),token:p.UPLOAD_TOKEN||'',
-    enabled:flag_(p,'UPLOAD_ENABLED','false'),debug:flag_(p,'DEBUG','false'),
+  return Object.assign({folderId:(p.FOLDER_ID||'').trim(),aiId:(p.AI_FOLDER_ID||'').trim(),token:p.UPLOAD_TOKEN||'',
+    enabled:flag_(p,'UPLOAD_ENABLED','true'),mergeEnabled:flag_(p,'MERGE_ENABLED','true'),cleanupEnabled:flag_(p,'CLEANUP_ENABLED','false'),debug:flag_(p,'DEBUG','false'),
+    emailReceiptKeepDays:int_(p,'EMAIL_RECEIPT_KEEP_DAYS',7,1,30),
     zone:(p.TIME_ZONE||'Asia/Taipei').trim(),
     maxBytes:int_(p,'MAX_CONTENT_BYTES',1048576,1,5000000),
     maxChars:int_(p,'MAX_CONTENT_CHARS',200000,1,1000000),
     maxRows:int_(p,'MAX_BATCH_ROWS',500,1,10000),
     maxRequestBytes:int_(p,'MAX_REQUEST_BYTES',2000000,1,10000000),
-    lockTimeout:int_(p,'LOCK_TIMEOUT_MS',10000,1,30000)};
+    lockTimeout:int_(p,'LOCK_TIMEOUT_MS',10000,1,30000)},destinations_(p));
 }
 function mergeConfig_() {
   const p=settings_();
-  const c={rootId:(p.FOLDER_ID||'').trim(),museId:(p.MUSE_FOLDER_ID||'').trim(),
-    enabled:flag_(p,'MERGE_ENABLED','false'),zone:(p.TIME_ZONE||'Asia/Taipei').trim(),
+  const saveToDrive=flag_(p,'SAVE_TO_DRIVE','true');
+  const c={rootId:(p.FOLDER_ID||'').trim(),aiId:(p.AI_FOLDER_ID||'').trim(),saveToDrive,
+    enabled:saveToDrive&&flag_(p,'MERGE_ENABLED','true'),zone:(p.TIME_ZONE||'Asia/Taipei').trim(),
     latestHours:int_(p,'LATEST_HOURS',24,1,168),
     maxBatches:int_(p,'MAX_MERGE_BATCHES',20,1,200),
     maxOutputBytes:int_(p,'MAX_OUTPUT_BYTES',8388608,1024,9000000),
     maxRunMs:int_(p,'MERGE_WORK_BUDGET_MS',180000,10000,240000),
     interval:int_(p,'MERGE_INTERVAL_MINUTES',30,1,30),
-    cleanupEnabled:flag_(p,'CLEANUP_ENABLED','false'),
+    cleanupEnabled:saveToDrive&&flag_(p,'CLEANUP_ENABLED','false'),
     dailyKeepDays:int_(p,'DAILY_KEEP_DAYS',30,0,3650)};
   if (![1,5,10,15,30].includes(c.interval)) throw Error('Invalid property: MERGE_INTERVAL_MINUTES');
   Utilities.formatDate(new Date(),c.zone,'yyyy-MM-dd');
@@ -126,11 +142,11 @@ function ancestor_(ancestor,folder) {
   return false;
 }
 function outputFolders_(c,create) {
-  if(!c.rootId||!c.museId) throw Error('FOLDER_ID and MUSE_FOLDER_ID are required');
-  const root=DriveApp.getFolderById(c.rootId), muse=DriveApp.getFolderById(c.museId);
-  if(ancestor_(root,muse)||ancestor_(muse,root)) throw Error('Raw and Muse folders must be separate, not nested');
+  if(!c.rootId||!c.aiId) throw Error('FOLDER_ID and AI_FOLDER_ID are required');
+  const root=DriveApp.getFolderById(c.rootId), ai=DriveApp.getFolderById(c.aiId);
+  if(ancestor_(root,ai)||ancestor_(ai,root)) throw Error('Raw and AI folders must be separate, not nested');
   const get=(folder,name)=>create===false?single_(folder.getFoldersByName(name),name):sub_(folder,name);
-  return {root,muse,inbox:get(root,'inbox'),archive:get(root,'archive'),daily:get(muse,'daily'),latest:get(muse,'latest')};
+  return {root,ai,inbox:get(root,'inbox'),archive:get(root,'archive'),daily:get(ai,'daily'),latest:get(ai,'latest')};
 }
 function parseRows_(content,maxRows,requireTimestamp) {
   if(typeof content!=='string'||!content.endsWith('\n')) throw Error('Invalid content');
@@ -144,60 +160,154 @@ function parseRows_(content,maxRows,requireTimestamp) {
     return r;
   });
 }
+function configProblem_(c) {
+  if(c.token.length<32) return 'UPLOAD_TOKEN';
+  if(!c.saveToDrive&&!c.sendEmail) return 'SAVE_TO_DRIVE or SEND_EMAIL';
+  if(c.saveToDrive&&(!c.folderId||((c.mergeEnabled||c.cleanupEnabled)&&!c.aiId))) return 'Drive folder IDs';
+  if(c.saveToDrive&&(c.mergeEnabled||c.cleanupEnabled)&&c.folderId===c.aiId) return 'Separate Drive folder IDs';
+  if(c.sendEmail&&!emailAddress_(c.emailTo)) return 'EMAIL_TO';
+  return null;
+}
 function doGet() {
   try {
     const c=uploadConfig_();
     return result({success:true,service:'LINE Message Collector Upload Server',version:VERSION,
-      status:!c.folderId||c.token.length<32?'CONFIG_REQUIRED':c.enabled?'READY':'DISABLED'});
+      status:configProblem_(c)?'CONFIG_REQUIRED':c.enabled?'READY':'DISABLED'});
   } catch(_) {return result({success:false,version:VERSION,status:'CONFIG_ERROR'});}
 }
-// Preserve the request / response contract and check both archive layouts.
+// The Gmail send-only scope creates SENT mail, with the original UTF-8 JSONL
+// as the attachment. Use the effective account of the owner's Web App.
+function mimeB64_(s) {
+  return (Utilities.base64Encode(s,Utilities.Charset.UTF_8).match(/.{1,76}/g)||[]).join('\r\n');
+}
+function sendBatchEmail_(name,content,rows,to) {
+  if(!batchDay_(name)||!emailAddress_(to)) throw Error('Invalid email header');
+  const from=Session.getEffectiveUser().getEmail();
+  if(!emailAddress_(from)) throw Error('Effective Gmail account unavailable');
+  const boundary='LC-'+Utilities.getUuid();
+  const id=name.slice(0,-6);
+  const body='LINECollector JSONL batch\nBatch: '+name+'\nMessages: '+rows.length+
+    '\nChat rooms: '+new Set(rows.map(r=>r.chatId)).size+
+    '\nProcess the attached JSONL; deduplicate by chatId and messageId.\n';
+  const mime=[
+    'From: '+from,'To: '+to,'Subject: [LINECollector] '+id,
+    'Message-ID: <'+id+'@linecollector.local>','MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="'+boundary+'"','',
+    '--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
+    mimeB64_(body),'--'+boundary,'Content-Type: application/octet-stream; name="'+name+'"',
+    'Content-Disposition: attachment; filename="'+name+'"','Content-Transfer-Encoding: base64','',
+    mimeB64_(content),'--'+boundary+'--',''
+  ].join('\r\n');
+  const sent=Gmail.Users.Messages.send({raw:Utilities.base64EncodeWebSafe(mime,Utilities.Charset.UTF_8).replace(/=+$/,'')},'me');
+  if(!sent||typeof sent.id!=='string'||!sent.id) throw Error('Gmail did not confirm a message ID');
+  return sent.id;
+}
+// Bounded private receipt ledger, not message storage. All access is under
+// ScriptLock. No recipient, message body, or OAuth credentials are stored.
+function emailReceipt_(name,content,c) {
+  const store=PropertiesService.getScriptProperties(),now=Date.now();
+  const key=EMAIL_RECEIPT_PREFIX+hash_(name),digest=hash_(content),cutoff=now-c.emailReceiptKeepDays*86400000;
+  const all=store.getProperties(), keep=[];
+  let prior=null;
+  for(const k in all) {
+    if(!/^EMAIL_RECEIPT_[a-f0-9]{64}$/.test(k))continue;
+    const m=/^([a-f0-9]{64})\|([0-9]+)\|([A-Za-z0-9_-]+)$/.exec(all[k]);
+    if(!m||Number(m[2])<cutoff){store.deleteProperty(k);continue;}
+    const entry={key:k,digest:m[1],at:Number(m[2]),id:m[3]};
+    if(k===key)prior=entry;
+    keep.push(entry);
+  }
+  if(prior) {
+    if(prior.digest!==digest)throw Error('Batch conflict');
+    return {duplicate:true,id:prior.id,save:()=>{}};
+  }
+  // Bound storage and protect the Properties quota. Only expired or oldest
+  // receipts are discarded, never user configuration or pending content.
+  keep.sort((a,b)=>a.at-b.at);
+  while(keep.length>=EMAIL_RECEIPT_LIMIT)store.deleteProperty(keep.shift().key);
+  return {duplicate:false,save:id=>{
+    if(!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Invalid Gmail message ID');
+    store.setProperty(key,digest+'|'+Date.now()+'|'+id);
+  }};
+}
+// Manual editor-only test: uses synthetic data, does not touch Drive or receipts.
+function testEmail(){
+  const c=uploadConfig_();
+  if(!c.sendEmail||!emailAddress_(c.emailTo))throw Error('Set SEND_EMAIL=true and EMAIL_TO first');
+  const now=Date.now(),name='LINE_BATCH_'+day_(now,c.zone)+'_'+Utilities.getUuid().toLowerCase()+'.jsonl';
+  const rows=[{chatId:'test_room',chatName:'Test room',chatType:'group',messageId:String(now),
+    timestamp:now,text:'LINECollector GAS email test (synthetic data)'}];
+  sendBatchEmail_(name,encode_(rows),rows,c.emailTo);
+  console.log('Gmail test accepted; check recipient and Sent mail.');
+}
+// Preserve the Android request/response contract. For both destinations, send
+// first and write its receipt before creating the Drive file, so a Drive
+// failure can be retried without resending. Existing Drive batches are not
+// retroactively emailed. Gmail acceptance vs receipt write is not atomic.
 function doPost(e) {
-  let c, stage='config'; const started=Date.now();
+  let c,stage='config';const started=Date.now();
   const fail=error=>result({success:false,error});
-  function success(file,name,duplicate,root) {
-    const info={duplicate,bytes:file.getSize(),elapsed:Date.now()-started};
-    if(c.debug)console.log(JSON.stringify(Object.assign({event:'upload'},info)));
-    privateLog_(root,c.zone,'upload',info);
-    return result({success:true,duplicate,fileName:name,fileId:file.getId(),size:file.getSize()});
+  function success(file,name,duplicate,root,content,emailId) {
+    const size=file?file.getSize():bytes_(content);
+    const info={duplicate,bytes:size,elapsed:Date.now()-started,stored:!!file,emailSent:!!emailId};
+    if(c.debug||!root)console.log(JSON.stringify(Object.assign({event:'upload'},info)));
+    if(root)privateLog_(root,c.zone,'upload',info);
+    return result({success:true,duplicate,fileName:name,fileId:file?file.getId():emailId,size});
   }
   try {
     c=uploadConfig_();
-    if(!c.enabled) return fail('Upload disabled');
-    if(!c.folderId||c.token.length<32) return fail('Server configuration incomplete');
+    if(!c.enabled)return fail('Upload disabled');
+    if(configProblem_(c))return fail('Server configuration incomplete');
     stage='request';
-    if(!e||!e.postData||typeof e.postData.contents!=='string') return fail('Invalid request');
+    if(!e||!e.postData||typeof e.postData.contents!=='string')return fail('Invalid request');
     const raw=e.postData.contents;
-    if(raw.length>c.maxRequestBytes||bytes_(raw)>c.maxRequestBytes) return fail('Request too large');
-    let data; try{data=JSON.parse(raw);}catch(_){return fail('Invalid JSON');}
-    if(!data||typeof data!=='object'||data.token!==c.token) return fail('Unauthorized');
-    stage='validation'; const name=data.fileName, content=data.content;
-    if(typeof name!=='string'||!batchDay_(name)) return fail('Invalid filename');
-    if(typeof content!=='string'||!content.endsWith('\n')||content.length>c.maxChars) return fail('Invalid content');
-    if(bytes_(content)>c.maxBytes) return fail('Content too large');
-    try {parseRows_(content,c.maxRows,true);}catch(err){return fail(err.message);}
-    stage='lock'; const lock=LockService.getScriptLock();
-    if(!lock.tryLock(c.lockTimeout)) return fail('Server busy');
-    let root;
+    if(raw.length>c.maxRequestBytes||bytes_(raw)>c.maxRequestBytes)return fail('Request too large');
+    let data;try{data=JSON.parse(raw);}catch(_){return fail('Invalid JSON');}
+    if(!data||typeof data!=='object'||data.token!==c.token)return fail('Unauthorized');
+    stage='validation';const name=data.fileName,content=data.content;
+    if(typeof name!=='string'||!batchDay_(name))return fail('Invalid filename');
+    if(typeof content!=='string'||!content.endsWith('\n')||content.length>c.maxChars)return fail('Invalid content');
+    if(bytes_(content)>c.maxBytes)return fail('Content too large');
+    let rows;try{rows=parseRows_(content,c.maxRows,true);}catch(err){return fail(err.message);}
+    stage='lock';const lock=LockService.getScriptLock();
+    if(!lock.tryLock(c.lockTimeout))return fail('Server busy');
+    let root,inbox,emailId=null;
     try {
+      if(c.saveToDrive) {
+        stage='drive';
+        root=DriveApp.getFolderById(c.folderId);
+        const archive=sub_(root,'archive');inbox=sub_(root,'inbox');
+        const matches=[];
+        for(const folder of [root,inbox]) {
+          const it=folder.getFilesByName(name);while(it.hasNext())matches.push(it.next());
+        }
+        matches.push(...archiveMatches_(archive,name));
+        if(matches.length) {
+          if(matches.length!==1||text_(matches[0])!==content){privateLog_(root,c.zone,'upload_conflict',{});return fail('Batch conflict');}
+          return success(matches[0],name,true,root,content,null);
+        }
+      }
+      let duplicate=false;
+      if(c.sendEmail) {
+        stage='email_receipt';
+        let receipt;
+        try{receipt=emailReceipt_(name,content,c);}catch(err){if(err.message==='Batch conflict')return fail('Batch conflict');throw err;}
+        if(receipt.duplicate){emailId=receipt.id;duplicate=true;}
+        else {
+          stage='email';
+          emailId=sendBatchEmail_(name,content,rows,c.emailTo);
+          stage='email_receipt';
+          receipt.save(emailId);
+        }
+      }
       stage='drive';
-      root=DriveApp.getFolderById(c.folderId);
-      const inbox=sub_(root,'inbox'), archive=sub_(root,'archive');
-      const matches=[];
-      for(const folder of [root,inbox]) {
-        const it=folder.getFilesByName(name); while(it.hasNext()) matches.push(it.next());
-      }
-      matches.push(...archiveMatches_(archive,name));
-      if(matches.length) {
-        if(matches.length!==1||text_(matches[0])!==content){privateLog_(root,c.zone,'upload_conflict',{});return fail('Batch conflict');}
-        return success(matches[0],name,true,root);
-      }
-      return success(inbox.createFile(name,content,MimeType.PLAIN_TEXT),name,false,root);
-    } catch(err) {
+      const file=inbox?inbox.createFile(name,content,MimeType.PLAIN_TEXT):null;
+      return success(file,name,file?false:duplicate,root,content,emailId);
+    }catch(err) {
       if(root)privateLog_(root,c.zone,'upload_error',{stage});
       throw err;
-    } finally {lock.releaseLock();}
-  } catch(_) {console.error('Upload failed; stage='+stage);return fail('Upload failed ('+stage+')');}
+    }finally{lock.releaseLock();}
+  }catch(_){console.error('Upload failed; stage='+stage);return fail('Upload failed ('+stage+')');}
 }
 // Safe filename key: known LINE IDs stay readable; all other IDs are hashed.
 function chatKey_(id) { return /^[A-Za-z0-9_-]{1,128}$/.test(id)&&!id.startsWith('hash_')?id:'hash_'+hash_(id); }
@@ -256,15 +366,15 @@ function meta_(file,rows,content,c) {
     sha256:hash_(content)};
 }
 function loadIndex_(folders,c) {
-  const f=single_(folders.muse.getFilesByName('index.json'),'index.json');
+  const f=single_(folders.ai.getFilesByName('index.json'),'index.json');
   if(!f) return null;
   const x=JSON.parse(text_(f));
-  if(!x||x.schemaVersion!==1||!Array.isArray(x.chatrooms)||!Number.isSafeInteger(x.revision)) throw Error('Invalid index.json; use rebuildMuseIndex after checking data');
+  if(!x||x.schemaVersion!==1||!Array.isArray(x.chatrooms)||!Number.isSafeInteger(x.revision)) throw Error('Invalid index.json; use rebuildAiIndex after checking data');
   if(x.timeZone!==c.zone) throw Error('TIME_ZONE changed; do not mix dates from different time zones');
   return x;
 }
 // The index is a cache of derived metadata. Missing files/edits are checked
-// via explicit rebuildMuseIndex(); ordinary operation has a single writer.
+// via explicit rebuildAiIndex(); ordinary operation has a single writer.
 function indexMap_(index) {
   const map=new Map();
   if(index) for(const chat of index.chatrooms) for(const d of chat.dailyFiles) map.set(d.fileName,d);
@@ -289,7 +399,7 @@ function listPending_(folders,c) {
   all.sort((a,b)=>a.getName().localeCompare(b.getName()));
   return all;
 }
-function status_(folders,c,data) {putJSON_(folders.muse,'status.json',Object.assign({version:VERSION,checkedAt:new Date().toISOString()},data),c);}
+function status_(folders,c,data) {putJSON_(folders.ai,'status.json',Object.assign({version:VERSION,checkedAt:new Date().toISOString()},data),c);}
 // Publish latest, then index last. If interrupted before publishing, unarchived
 // batches will be replayed; each daily file is deduplicated again on retry.
 function publish_(folders,c,map,prior,started) {
@@ -307,7 +417,7 @@ function publish_(folders,c,map,prior,started) {
     for(const d of days) {
       if(d.date<firstDay||d.date>lastDay||d.lastTimestamp<cutoff||d.firstTimestamp>now)continue;
       const f=single_(folders.daily.getFilesByName(d.fileName),d.fileName);
-      if(!f||f.getId()!==d.fileId)throw Error('Daily index mismatch; run rebuildMuseIndex');
+      if(!f||f.getId()!==d.fileId)throw Error('Daily index mismatch; run rebuildAiIndex');
       const dd=readDaily_(f);checkDaily_(dd.rows,d.fileName,c);
       for(const r of dd.rows) if(r.timestamp>=cutoff&&r.timestamp<=now) recent.push(r);
     }
@@ -329,9 +439,9 @@ function publish_(folders,c,map,prior,started) {
     chatrooms:chats};
   if(prior&&prior.window&&prior.window.hours!==c.latestHours&&!changed)index.revision++;
   const registry=chats.map(x=>({chatId:x.chatId,chatName:x.chatName,chatType:x.chatType,lastMessageTime:x.lastMessageTime}));
-  putJSON_(folders.muse,'chatrooms.json',registry,c);
+  putJSON_(folders.ai,'chatrooms.json',registry,c);
   // Publish index after its data files and registry have all been written.
-  putJSON_(folders.muse,'index.json',index,c);
+  putJSON_(folders.ai,'index.json',index,c);
   return index;
 }
 function mergeCore_(forceRebuild) {
@@ -341,7 +451,7 @@ function mergeCore_(forceRebuild) {
   let folders, started=Date.now(),stage='folders',archived=0, rejected=0, duplicates=0,conflicts=0,processedRows=0,expiredRows=0,lastSuccessfulAt=null;
   try {
     folders=outputFolders_(c);
-    const prevStatus=single_(folders.muse.getFilesByName('status.json'),'status.json');
+    const prevStatus=single_(folders.ai.getFilesByName('status.json'),'status.json');
     if(prevStatus)try{lastSuccessfulAt=JSON.parse(text_(prevStatus)).lastSuccessfulAt||null;}catch(_){}
     status_(folders,c,{state:'RUNNING',lastSuccessfulAt});
     stage='index'; let prior;
@@ -403,10 +513,10 @@ function mergeCore_(forceRebuild) {
 }
 // Run manually from the Apps Script editor, or through the installed trigger.
 function mergeNow(){mergeCore_(false);}
-function rebuildMuseIndex(){mergeCore_(true);}
+function rebuildAiIndex(){mergeCore_(true);}
 function installMergeTrigger(){
   const c=mergeConfig_(); if(!c.enabled)throw Error('Set MERGE_ENABLED=true first');
-  if(!c.rootId||!c.museId)throw Error('Missing folder IDs');
+  if(!c.rootId||!c.aiId)throw Error('Missing folder IDs');
   // Install first, then remove old triggers so a failed creation does not disable scheduling.
   const old=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='mergeNow');
   ScriptApp.newTrigger('mergeNow').timeBased().everyMinutes(c.interval).create();
@@ -433,7 +543,8 @@ function migrateFlatArchive_(folders,c,started) {
 }
 // Safe to rerun. Existing flat batches are moved, never deleted here.
 function migrateArchiveNow(){
-  const c=cleanupConfig_(), lock=LockService.getScriptLock();
+  const c=cleanupConfig_();if(!c.saveToDrive){console.log('Drive disabled');return;}
+  const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000)){console.log('Archive migration skipped: server busy');return;}
   const started=Date.now();let folders;
   try {
@@ -504,7 +615,8 @@ function planSummary_(plan,c){
 // Preview performs no writes/moves/trashed operations and works with cleanup
 // disabled. No message body or token is printed.
 function previewCleanup(){
-  const c=cleanupConfig_(),lock=LockService.getScriptLock();
+  const c=cleanupConfig_();if(!c.saveToDrive){console.log('Drive disabled');return;}
+  const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000)){console.log('Preview skipped: server busy');return;}
   const started=Date.now();
   try{
@@ -564,8 +676,8 @@ function cleanupNow(){
 }
 function installCleanupTrigger(){
   const c=cleanupConfig_();
-  if(!c.cleanupEnabled)throw Error('Set CLEANUP_ENABLED=true first, after previewCleanup');
-  if(!c.rootId||!c.museId)throw Error('Missing folder IDs');
+  if(!c.saveToDrive||!c.cleanupEnabled)throw Error('Enable SAVE_TO_DRIVE and CLEANUP_ENABLED first, after previewCleanup');
+  if(!c.rootId||!c.aiId)throw Error('Missing folder IDs');
   // Replace only this user's cleanup trigger; retain all unrelated triggers.
   const old=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='cleanupNow');
   ScriptApp.newTrigger('cleanupNow').timeBased().atHour(c.cleanupHour).everyDays(1).inTimezone(c.zone).create();
@@ -579,6 +691,6 @@ function removeCleanupTrigger(){
 function installTriggers(){
   const c=cleanupConfig_();
   if(!c.enabled||!c.cleanupEnabled)throw Error('Set MERGE_ENABLED=true and CLEANUP_ENABLED=true first');
-  if(!c.rootId||!c.museId)throw Error('Missing folder IDs');
+  if(!c.rootId||!c.aiId)throw Error('Missing folder IDs');
   installMergeTrigger();installCleanupTrigger();
 }

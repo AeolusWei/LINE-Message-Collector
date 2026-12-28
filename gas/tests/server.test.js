@@ -2,9 +2,10 @@
 const fs=require('node:fs'),vm=require('node:vm'), assert=require('node:assert/strict'),crypto=require('node:crypto'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8');
 function newServer(nowMs=Date.parse('2026-12-20T04:00:00Z')) {
-  let now=nowMs, serial=0, failIndex=false, lockHeld=false, busy=false;
+  let now=nowMs, serial=0, failIndex=false, lockHeld=false, busy=false, failEmail=false, failDrive=false, driveAccesses=0;
+  const sent=[];
   const all=new Map(),logs=[],trashed=[],triggers=[];
-  const props={FOLDER_ID:'raw',MUSE_FOLDER_ID:'reader',UPLOAD_TOKEN:'fake_token_only_for_offline_test_001',UPLOAD_ENABLED:'true',MERGE_ENABLED:'true',TIME_ZONE:'Asia/Taipei',ARCHIVE_KEEP_DAYS:'7',DAILY_KEEP_DAYS:'30',LOG_KEEP_DAYS:'7'};
+  const props={FOLDER_ID:'raw',AI_FOLDER_ID:'reader',UPLOAD_TOKEN:'fake_token_only_for_offline_test_001',UPLOAD_ENABLED:'true',MERGE_ENABLED:'true',TIME_ZONE:'Asia/Taipei',ARCHIVE_KEEP_DAYS:'7',DAILY_KEEP_DAYS:'30',LOG_KEEP_DAYS:'7'};
   class D extends Date{constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
   function it(items){let i=0;return{hasNext:()=>i<items.length,next:()=>{if(i>=items.length)throw Error('iteration finished');return items[i++];}}}
   class Entry {
@@ -24,7 +25,7 @@ function newServer(nowMs=Date.parse('2026-12-20T04:00:00Z')) {
     _children(kind,name){return [...all.values()].filter(x=>x.parent===this&&!x.trash&&x instanceof kind&&(name===undefined||x.name===name));}
     getFiles(){return it(this._children(File));}getFilesByName(n){return it(this._children(File,n));}
     getFolders(){return it(this._children(Folder));}getFoldersByName(n){return it(this._children(Folder,n));}
-    createFile(n,s){if(failIndex&&n==='index.json')throw Error('injected index fault');return new File(n,this,s);}
+    createFile(n,s){if(failDrive&&n.startsWith('LINE_BATCH_'))throw Error('injected Drive fault');if(failIndex&&n==='index.json')throw Error('injected index fault');return new File(n,this,s);}
     createFolder(n){return new Folder(n,null,this);}
   }
   const root=new Folder('raw','raw'),reader=new Folder('reader','reader');
@@ -35,10 +36,12 @@ function newServer(nowMs=Date.parse('2026-12-20T04:00:00Z')) {
   }
   const ctx=vm.createContext({
     Date:D,console:{log:x=>logs.push(String(x)),warn:x=>logs.push(String(x)),error:x=>logs.push(String(x))},
-    PropertiesService:{getScriptProperties:()=>({getProperties:()=>({...props})})},
-    DriveApp:{getFolderById:id=>{const f=all.get(id);if(!(f instanceof Folder))throw Error('not a folder');return f;}},
+    PropertiesService:{getScriptProperties:()=>({getProperties:()=>({...props}),setProperty:(k,v)=>{props[k]=v;},deleteProperty:k=>{delete props[k];}})},
+    DriveApp:{getFolderById:id=>{driveAccesses++;const f=all.get(id);if(!(f instanceof Folder))throw Error('not a folder');return f;}},
     MimeType:{PLAIN_TEXT:'text/plain'},
-    Utilities:{formatDate:fmt,newBlob:s=>({getBytes:()=>Buffer.from(s,'utf8')}),computeDigest:(_alg,s)=>[...crypto.createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+    Session:{getEffectiveUser:()=>({getEmail:()=> 'owner@example.com'})},
+    Gmail:{Users:{Messages:{send:(data,user)=>{assert.equal(user,'me');if(failEmail)throw Error('injected Gmail fault');sent.push(Buffer.from(data.raw,'base64url').toString('ascii'));return {id:'mock'+sent.length};}}}},
+    Utilities:{formatDate:fmt,getUuid:()=> '00000000-0000-0000-0000-000000000099',base64Encode:s=>Buffer.from(s,'utf8').toString('base64'),base64EncodeWebSafe:s=>Buffer.from(s,'utf8').toString('base64url'),newBlob:s=>({getBytes:()=>Buffer.from(s,'utf8')}),computeDigest:(_alg,s)=>[...crypto.createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
     LockService:{getScriptLock:()=>({tryLock:()=>{if(busy||lockHeld)return false;lockHeld=true;return true;},releaseLock:()=>{assert.ok(lockHeld);lockHeld=false;}})},
     ContentService:{MimeType:{JSON:'application/json'},createTextOutput:s=>({setMimeType:()=>({json:JSON.parse(s)})})},
     ScriptApp:{getProjectTriggers:()=>triggers.slice(),deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),
@@ -50,7 +53,7 @@ function newServer(nowMs=Date.parse('2026-12-20T04:00:00Z')) {
   function row(date,id='test_room',mid='100',text='mock message'){return {chatId:id,messageId:mid,text,timestamp:Date.parse(date+'T00:00:00Z'),chatName:'Mock room',chatType:'group'};}
   const encode=rows=>rows.map(r=>JSON.stringify(r)).join('\n')+'\n';
   function send(n,rows,token=props.UPLOAD_TOKEN){return ctx.doPost({postData:{contents:JSON.stringify({token,fileName:n,content:encode(rows)})}}).json;}
-  return {ctx,root,reader,...ui,props,all,logs,trashed,triggers,named,dir,name,row,encode,send,setNow:v=>now=v,failIndex:v=>failIndex=v,busy:v=>busy=v};
+  return {ctx,root,reader,...ui,props,all,logs,trashed,triggers,named,dir,name,row,encode,send,setNow:v=>now=v,failIndex:v=>failIndex=v,busy:v=>busy=v,sent,failEmail:v=>failEmail=v,failDrive:v=>failDrive=v,driveAccesses:()=>driveAccesses};
 }
 let passed=0;function test(name,fn){fn();console.log('PASS '+name);passed++;}
 const plain=x=>JSON.parse(JSON.stringify(x));
@@ -165,5 +168,90 @@ test('install/reinstall schedule replaces only own handlers; lock prevents overl
   s.triggers.push({handler:'unrelated',getHandlerFunction:()=> 'unrelated'});
   s.ctx.removeCleanupTrigger();assert.deepEqual(s.triggers.map(t=>t.handler).sort(),['mergeNow','unrelated']);
   s.busy(true);s.ctx.cleanupNow();assert.equal(s.trashed.length,0);
+});
+test('minimal Drive configuration uses safe defaults; no accidental email or cleanup',()=>{
+  const s=newServer();
+  for(const k of Object.keys(s.props))if(!['FOLDER_ID','AI_FOLDER_ID','UPLOAD_TOKEN'].includes(k))delete s.props[k];
+  const c=s.ctx.uploadConfig_(), m=s.ctx.mergeConfig_(), cleanup=s.ctx.cleanupConfig_();
+  assert.equal(c.enabled,true);assert.equal(c.saveToDrive,true);assert.equal(c.sendEmail,false);
+  assert.equal(m.enabled,true);assert.equal(m.interval,30);assert.equal(m.latestHours,24);
+  assert.equal(cleanup.cleanupEnabled,false);assert.equal(cleanup.archiveKeepDays,7);
+  assert.equal(s.ctx.doGet().json.status,'READY');
+  assert.equal(s.send(s.name('2026-12-20'),[s.row('2026-12-20')]).success,true);
+  assert.equal(s.sent.length,0);delete s.props.AI_FOLDER_ID;
+  assert.equal(s.ctx.doGet().json.status,'CONFIG_REQUIRED');
+  s.props.MERGE_ENABLED='false';assert.equal(s.ctx.doGet().json.status,'READY');
+});
+function enableEmail(s,drive=false){
+  s.props.SAVE_TO_DRIVE=String(drive);s.props.SEND_EMAIL='true';s.props.EMAIL_TO='ai@example.com';
+}
+test('email-only requires neither Drive folder; exact UTF-8 JSONL attachment and one send per replay',()=>{
+  const s=newServer();enableEmail(s);delete s.props.FOLDER_ID;delete s.props.AI_FOLDER_ID;
+  assert.equal(s.ctx.doGet().json.status,'READY');
+  const n=s.name('2026-12-20'),rows=[s.row('2026-12-20','test_room','1','測試😀')];
+  const first=s.send(n,rows);assert.equal(first.success,true);assert.equal(first.duplicate,false);
+  assert.equal(first.fileName,n);assert.equal(first.fileId,'mock1');assert.equal(s.sent.length,1);
+  const mail=s.sent[0];assert.ok(mail.includes('From: owner@example.com\r\nTo: ai@example.com\r\n'));
+  assert.ok(mail.includes('Content-Disposition: attachment; filename="'+n+'"'));
+  const attachment=mail.split('Content-Disposition: attachment; filename="'+n+'"\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--LC-')[0];
+  assert.equal(Buffer.from(attachment,'base64').toString('utf8'),s.encode(rows));
+  assert.equal(s.send(n,rows).duplicate,true);assert.equal(s.sent.length,1);
+  assert.equal(s.send(n,[{...rows[0],text:'different'}]).error,'Batch conflict');
+  s.ctx.mergeNow();s.ctx.cleanupNow();s.ctx.previewCleanup();
+  assert.equal(s.driveAccesses(),0);assert.equal(s.trashed.length,0);
+  const receipt=Object.entries(s.props).find(([k])=>k.startsWith('EMAIL_RECEIPT_'));
+  assert.ok(receipt);assert.ok(!receipt[1].includes('測試')&&!receipt[1].includes('@'));
+});
+test('email configuration rejects missing, invalid and injected recipients; request cannot override recipient',()=>{
+  const s=newServer();enableEmail(s);
+  const n=s.name('2026-12-20'),r=s.row('2026-12-20');
+  for(const bad of ['', 'ai@example.com,attacker@example.com', 'ai@example.com\r\nBcc: attacker@example.com']){
+    s.props.EMAIL_TO=bad;assert.equal(s.ctx.doGet().json.status,'CONFIG_REQUIRED');assert.equal(s.send(n,[r]).success,false);
+  }
+  s.props.EMAIL_TO='ai@example.com';assert.equal(s.send(n,[r],'bad').error,'Unauthorized');
+  const res=s.ctx.doPost({postData:{contents:JSON.stringify({token:s.props.UPLOAD_TOKEN,fileName:n,content:s.encode([r]),emailTo:'attacker@example.com'})}}).json;
+  assert.equal(res.success,true);assert.equal(s.sent.length,1);assert.ok(!s.sent[0].includes('attacker@example.com'));
+  s.props.SEND_EMAIL='false';assert.equal(s.ctx.doGet().json.status,'CONFIG_REQUIRED');
+});
+test('Gmail failure is unacknowledged, leaves no receipt or raw file, retry is accepted',()=>{
+  const s=newServer();enableEmail(s,true);
+  const n=s.name('2026-12-20'),r=s.row('2026-12-20');
+  s.failEmail(true);assert.equal(s.send(n,[r]).error,'Upload failed (email)');
+  assert.ok(!s.named(s.inbox,n));assert.equal(s.sent.length,0);
+  assert.ok(!Object.keys(s.props).some(k=>k.startsWith('EMAIL_RECEIPT_')));
+  s.failEmail(false);assert.equal(s.send(n,[r]).success,true);
+  assert.ok(s.named(s.inbox,n));assert.equal(s.sent.length,1);
+  s.ctx.mergeNow();assert.equal(s.send(n,[r]).duplicate,true);assert.equal(s.sent.length,1);
+});
+test('Drive failure after Gmail receipt retries Drive without sending again',()=>{
+  const s=newServer();enableEmail(s,true);
+  const n=s.name('2026-12-20'),r=s.row('2026-12-20');
+  s.failDrive(true);assert.equal(s.send(n,[r]).error,'Upload failed (drive)');
+  assert.equal(s.sent.length,1);assert.ok(!s.named(s.inbox,n));
+  assert.equal(s.send(n,[{...r,text:'changed'}]).error,'Batch conflict');
+  s.failDrive(false);assert.equal(s.send(n,[r]).success,true);assert.ok(s.named(s.inbox,n));assert.equal(s.sent.length,1);
+});
+test('Drive-only existing batches are not retroactively emailed; old archives still deduplicate',()=>{
+  const s=newServer(),r=s.row('2026-12-20'),n=s.name('2026-12-20');
+  assert.equal(s.send(n,[r]).success,true);s.ctx.mergeNow();
+  enableEmail(s,true);assert.equal(s.send(n,[r]).duplicate,true);assert.equal(s.sent.length,0);
+  assert.equal(s.send(s.name('2026-12-20',2),[r]).success,true);assert.equal(s.sent.length,1);
+});
+test('receipts expire and are bounded; keep unrelated user properties',()=>{
+  const s=newServer();enableEmail(s);
+  const n=s.name('2026-12-20'),r=s.row('2026-12-20');
+  s.props.EMAIL_RECEIPT_KEEP_DAYS='1';s.props.DO_NOT_DELETE='this is user data';
+  assert.equal(s.send(n,[r]).success,true);
+  s.setNow(Date.parse('2026-12-22T04:00:00Z'));
+  assert.equal(s.send(n,[r]).duplicate,false);assert.equal(s.sent.length,2);assert.equal(s.props.DO_NOT_DELETE,'this is user data');
+  for(let i=0;i<1002;i++)s.props['EMAIL_RECEIPT_'+i.toString(16).padStart(64,'0')]='a'.repeat(64)+'|'+Date.parse('2026-12-22T04:00:00Z')+'|mockid';
+  assert.equal(s.send(s.name('2026-12-22',2),[r]).success,true);
+  assert.equal(Object.keys(s.props).filter(k=>/^EMAIL_RECEIPT_[a-f0-9]{64}$/.test(k)).length,1000);
+  assert.equal(s.props.DO_NOT_DELETE,'this is user data');assert.equal(s.props.EMAIL_RECEIPT_KEEP_DAYS,'1');
+});
+test('manual email test contains synthetic attachment and never persists anything to Drive',()=>{
+  const s=newServer();enableEmail(s);s.ctx.testEmail();
+  assert.equal(s.sent.length,1);assert.equal(s.driveAccesses(),0);
+  assert.ok(!Object.keys(s.props).some(k=>k.startsWith('EMAIL_RECEIPT_')));
 });
 console.log(passed+' offline GAS test groups passed');

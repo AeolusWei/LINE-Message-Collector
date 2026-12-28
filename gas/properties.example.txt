@@ -1,15 +1,38 @@
-# Enter these values in Apps Script -> Project settings -> Script properties.
-# Replace placeholders with your own folder IDs and a long random token.
-FOLDER_ID=YOUR_PRIVATE_RAW_FOLDER_ID
-MUSE_FOLDER_ID=YOUR_SEPARATE_READER_FOLDER_ID
+# Apps Script → Project settings → Script properties.
+# Always required (use a unique random secret of >=32 characters):
 UPLOAD_TOKEN=YOUR_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
-UPLOAD_ENABLED=true
-MERGE_ENABLED=true
-TIME_ZONE=Asia/Taipei
-MERGE_INTERVAL_MINUTES=30
-LATEST_HOURS=24
-CLEANUP_ENABLED=false
-ARCHIVE_KEEP_DAYS=7
-DAILY_KEEP_DAYS=30
-LOG_KEEP_DAYS=7
-CLEANUP_HOUR=3
+
+# Drive mode (default): set these two IDs; separate, non-nested folders:
+FOLDER_ID=YOUR_PRIVATE_RAW_FOLDER_ID
+AI_FOLDER_ID=YOUR_SEPARATE_READER_FOLDER_ID
+
+# Optional properties: omitted = default shown below.
+# Do not enter these comment lines as properties.
+# SAVE_TO_DRIVE=true
+# SEND_EMAIL=false
+# EMAIL_TO=recipient@example.com
+# UPLOAD_ENABLED=true
+# MERGE_ENABLED=true
+# TIME_ZONE=Asia/Taipei
+# MERGE_INTERVAL_MINUTES=30
+# LATEST_HOURS=24
+# CLEANUP_ENABLED=false
+# ARCHIVE_KEEP_DAYS=7
+# DAILY_KEEP_DAYS=30
+# LOG_KEEP_DAYS=7
+# CLEANUP_HOUR=3
+# EMAIL_RECEIPT_KEEP_DAYS=7
+# DEBUG=false
+# MAX_CONTENT_BYTES=1048576
+# MAX_CONTENT_CHARS=200000
+# MAX_BATCH_ROWS=500
+# MAX_REQUEST_BYTES=2000000
+# LOCK_TIMEOUT_MS=10000
+# MAX_MERGE_BATCHES=20
+# MAX_OUTPUT_BYTES=8388608
+# MERGE_WORK_BUDGET_MS=180000
+
+# Email-only: SAVE_TO_DRIVE=false, SEND_EMAIL=true, EMAIL_TO=YOUR_RECIPIENT
+# In email-only mode no Drive IDs or merge/cleanup triggers are needed.
+# Drive + Email: keep SAVE_TO_DRIVE=true, set SEND_EMAIL=true, EMAIL_TO.
+# EMAIL_RECEIPT_<hash> properties are managed automatically; never enter them.

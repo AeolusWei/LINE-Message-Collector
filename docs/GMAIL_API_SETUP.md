@@ -1,4 +1,6 @@
-# Gmail API 設定教學
+# Android Gmail API 直寄設定教學（進階選用）
+
+> 一般使用者請優先使用 [GAS Email 傳送](../gas/README.md)：正式 APK 可直接走 GAS，由自己部署的 Apps Script Gmail 服務寄信，不需要另外申請 Android OAuth 或重新簽章。以下教學僅適用於需要從 Android 手機直接呼叫 Gmail API 的使用者。
 
 LINE Message Collector 使用 Google Play Services OAuth 2.0 存取 Gmail API，將 JSONL 批次作為附件寄送到指定的信箱。寄件者必須是手機上已登入的 Google 帳號。程式只要求寄信權限，不需要 Gmail 密碼或讀信權限。
 
@@ -6,7 +8,7 @@ LINE Message Collector 使用 Google Play Services OAuth 2.0 存取 Gmail API，
 
 Google 要求 Android OAuth 用戶端的「套件名稱 + SHA-1 簽章憑證指紋」在不同 Google Cloud 專案中唯一。公開正式 APK 的套件與簽章已登錄在維護者的個人 OAuth 專案中，個人模式只允許其建立者授權。因此 **其他下載者不能把公開 APK 的同一組 SHA-1 再登錄到自己的 Cloud 專案**。
 
-- 若下載正式 APK：所有使用者都可使用 [GAS 傳送](../gas/README.md) 或本機暫存。
+- 若下載正式 APK：所有使用者都可使用 [GAS 傳送](../gas/README.md)（Drive、Email 或兩者），或本機暫存。
 - 若要自行使用 Gmail API：先使用自己的 keystore 簽署 APK，建立個人 Google Cloud 專案並登錄自己的 SHA-1，然後按以下流程設定。
 - 若希望共用公開 APK 的 Gmail 功能：須由維護者另行配置可供其他使用者授權、符合 Google OAuth 驗證及資料政策的專案。目前沒有提供此共用授權服務。
 

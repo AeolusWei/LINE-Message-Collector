@@ -4,7 +4,7 @@ Android 原生 Java 應用程式（套件名稱 `tw.local.linecollector`，Andro
 
 ## 使用
 
-安裝及初次設定見 [專案首頁](../README.md)。傳送方式可選擇 [GAS](../gas/README.md) 或 [Gmail API](../docs/GMAIL_API_SETUP.md)。詳細診斷預設關閉，發生問題才開啟；診斷可能包含私人聊天室識別資訊，只留本機。
+安裝及初次設定見 [專案首頁](../README.md)。傳送方式建議選擇 [GAS](../gas/README.md)，由自己的 Apps Script 存 Drive、寄 Gmail 附件或兩者；亦可選擇進階的 [Android Gmail API 直寄](../docs/GMAIL_API_SETUP.md)。詳細診斷預設關閉，發生問題才開啟；診斷可能包含私人聊天室識別資訊，只留本機。
 
 - 白名單：收到 LINE 通知後登錄聊天室，勾選需要的聊天室。顯示名稱與類型，長按查看完整 ID。
 - 篩選：可略過照片、貼圖、emoji 通知。
@@ -57,7 +57,7 @@ cd android
 gradle testDebugUnitTest assembleDebug
 ```
 
-除錯 APK 只用於本地測試。若要使用自己的 Gmail OAuth 專案，請依 [Gmail API 教學](../docs/GMAIL_API_SETUP.md) 產生自用簽章 APK。
+除錯 APK 只用於本地測試。只有需要在手機上直接呼叫 Gmail API、使用自己的 Android Gmail OAuth 專案時，請依 [Gmail API 教學](../docs/GMAIL_API_SETUP.md) 產生自用簽章 APK。
 
 維護者的 Release 簽章只在自有安全環境使用。Gradle 支援透過環境變數 LINECOLLECTOR_KEYSTORE_PATH、LINECOLLECTOR_KEYSTORE_PASSWORD 設定 PKCS12 keystore（alias linecollector），LINECOLLECTOR_REQUIRE_SIGNED=true 要求固定簽章。不要公開私鑰或密碼；不同簽章的同套件 APK 不可互相覆蓋安裝。
 
