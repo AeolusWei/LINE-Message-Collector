@@ -254,4 +254,24 @@ test('manual email test contains synthetic attachment and never persists anythin
   assert.equal(s.sent.length,1);assert.equal(s.driveAccesses(),0);
   assert.ok(!Object.keys(s.props).some(k=>k.startsWith('EMAIL_RECEIPT_')));
 });
+test('public GET reports configured delivery mode without revealing private settings',()=>{
+  const s=newServer();
+  for(const [drive,email,mode] of [[true,false,'DRIVE'],[false,true,'EMAIL'],[true,true,'DRIVE_AND_EMAIL'],[false,false,'NONE']]){
+    s.props.SAVE_TO_DRIVE=String(drive);s.props.SEND_EMAIL=String(email);s.props.EMAIL_TO='ai@example.com';
+    const r=s.ctx.doGet().json;
+    assert.equal(r.mode,mode);assert.equal(r.status,mode==='NONE'?'CONFIG_REQUIRED':'READY');
+    const raw=JSON.stringify(r);assert.ok(!raw.includes(s.props.UPLOAD_TOKEN));assert.ok(!raw.includes(s.props.EMAIL_TO));
+  }
+  s.props.SAVE_TO_DRIVE='false';s.props.SEND_EMAIL='true';s.props.UPLOAD_ENABLED='false';
+  const r=s.ctx.doGet().json;assert.equal(r.status,'DISABLED');assert.equal(r.mode,'EMAIL');
+  s.props.UPLOAD_ENABLED='true';delete s.props.EMAIL_TO;
+  assert.equal(s.ctx.doGet().json.status,'CONFIG_REQUIRED');assert.equal(s.ctx.doGet().json.mode,'EMAIL');
+});
+test('merge trigger errors distinguish Drive-disabled and merge-disabled configurations',()=>{
+  const s=newServer();s.props.SAVE_TO_DRIVE='false';s.props.MERGE_ENABLED='true';
+  assert.throws(()=>s.ctx.installMergeTrigger(),/SAVE_TO_DRIVE=false/);
+  s.props.SAVE_TO_DRIVE='true';s.props.MERGE_ENABLED='false';
+  assert.throws(()=>s.ctx.installMergeTrigger(),/MERGE_ENABLED=true/);
+  assert.equal(s.triggers.length,0);
+});
 console.log(passed+' offline GAS test groups passed');

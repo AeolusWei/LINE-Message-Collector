@@ -1,6 +1,6 @@
 # LINE 訊息收集器（LINE Message Collector）
 
-**Android 原生 Java 正式版 1.0.0 · Android 8.0 以上 · GAS 1.1.0**
+**Android 原生 Java 正式版 1.0.0 · Android 8.0 以上 · GAS 1.1.1**
 
 輕量的 LINE 通知收集工具：在手機背景監聽已授權的 LINE 通知，依聊天室白名單保存 JSONL，並定時傳送到指定的電子郵件信箱或 Google Drive。適合將訊息交給 AI 助理整理重要公告、活動、待辦事項等。不是 LINE 完整聊天備份，也不需要 SQLite、訊息瀏覽介面或常駐畫面。
 

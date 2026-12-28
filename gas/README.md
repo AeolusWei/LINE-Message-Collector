@@ -1,4 +1,4 @@
-# Google Apps Script（GAS）接收端 1.1.0
+# Google Apps Script（GAS）接收端 1.1.1
 
 適用於 Android **1.0.0 正式 APK**，不必重新簽章、安裝新版 APK 或建立 Android OAuth 用戶端。手機仍選「GAS」，將 JSONL 批次 POST 至你自己的 Apps Script Web App。GAS 可存 Drive、用你的 Gmail 寄送 JSONL 附件，或兩者同時執行。
 
@@ -80,7 +80,7 @@
 2. 執行身分選「我（Me）」，因此用部署者本人的 Google 帳號寫入 Drive 或寄信。
 3. 存取權選可讓未登入 Google 的手機 HTTP 請求存取的 **任何人（Anyone）**。不要選僅自己或僅登入帳號的使用者。若組織政策不提供此選項，請勿繞過限制。
 4. 按部署並完成 Google 授權，複製網址 `https://script.google.com/macros/s/DEPLOYMENT_ID/exec`；不可使用 /dev 或編輯器網址。
-5. 無痕視窗開啟 /exec，正常回傳 JSON 且 status 為 READY。GET 只檢查基本設定，不會驗證 Drive 權限或 Gmail 授權，也不顯示 TOKEN、收件地址、資料。
+5. 無痕視窗開啟 /exec，正常回傳 JSON 且 status 為 READY。GET 同時顯示目前設定的 `mode`：`DRIVE`（只存 Drive）、`EMAIL`（只寄 Email）、`DRIVE_AND_EMAIL`（兩者）、`NONE`（兩者皆停用，須修正設定）；即使 status 為 DISABLED 或 CONFIG_REQUIRED，仍能看到設定模式。GET 只檢查基本設定，不會驗證 Drive 權限或 Gmail 授權，也不顯示 TOKEN、收件地址、資料。
 
 POST 必須包含正確 TOKEN，檔名、JSONL 和資料量經驗證後才會處理。收件者只由 Script Properties 決定，外部 POST 無法指定收件人。請勿將部署網址與 TOKEN 交給不可信任的人。
 

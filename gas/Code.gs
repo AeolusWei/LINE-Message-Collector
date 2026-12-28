@@ -1,7 +1,7 @@
 // LINE Message Collector | Google Apps Script receiver
 // HTTP JSON upload contract and Reader schema.
 // See README.md before enabling cleanup. No private values in source.
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const BATCH_RE = /^LINE_BATCH_\d{4}-\d{2}-\d{2}_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jsonl$/;
 const DAILY_RE = /^LINE_(\d{4}-\d{2}-\d{2})_[A-Za-z0-9_-]+\.jsonl$/;
 const LOG_RE = /^GAS_(\d{4}-\d{2}-\d{2})\.log$/;
@@ -171,8 +171,9 @@ function configProblem_(c) {
 function doGet() {
   try {
     const c=uploadConfig_();
+    const mode=c.saveToDrive?(c.sendEmail?'DRIVE_AND_EMAIL':'DRIVE'):(c.sendEmail?'EMAIL':'NONE');
     return result({success:true,service:'LINE Message Collector Upload Server',version:VERSION,
-      status:configProblem_(c)?'CONFIG_REQUIRED':c.enabled?'READY':'DISABLED'});
+      mode,status:configProblem_(c)?'CONFIG_REQUIRED':c.enabled?'READY':'DISABLED'});
   } catch(_) {return result({success:false,version:VERSION,status:'CONFIG_ERROR'});}
 }
 // The Gmail send-only scope creates SENT mail, with the original UTF-8 JSONL
@@ -515,7 +516,9 @@ function mergeCore_(forceRebuild) {
 function mergeNow(){mergeCore_(false);}
 function rebuildAiIndex(){mergeCore_(true);}
 function installMergeTrigger(){
-  const c=mergeConfig_(); if(!c.enabled)throw Error('Set MERGE_ENABLED=true first');
+  const c=mergeConfig_();
+  if(!c.saveToDrive)throw Error('Drive is disabled (SAVE_TO_DRIVE=false); no merge trigger is needed');
+  if(!c.enabled)throw Error('Set MERGE_ENABLED=true first');
   if(!c.rootId||!c.aiId)throw Error('Missing folder IDs');
   // Install first, then remove old triggers so a failed creation does not disable scheduling.
   const old=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='mergeNow');
