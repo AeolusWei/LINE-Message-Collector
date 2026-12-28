@@ -27,6 +27,7 @@ public final class HealthWorker extends Worker {
                 JSONObject cfg=s.config();
                 if(!cfg.optBoolean("enabled"))return Result.success();
                 ListenerHealth.check(s,cfg,"periodic",false);
+                ClockScheduler.ensure(s,cfg,false,false);
                 s.cleanup(cfg);
                 try{s.export(cfg,false);}
                 catch(Exception e){s.log("[Health Export WARN] "+e.getClass().getSimpleName());}

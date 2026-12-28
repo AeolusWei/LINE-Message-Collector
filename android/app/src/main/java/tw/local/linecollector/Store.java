@@ -43,7 +43,12 @@ final class Store {
     JSONObject config()throws Exception{
         File f=new File(root,"config.json");
         JSONObject cfg=read(f,Protocol.defaults());
-        if(cfg.optInt("configVersion")!=2)throw new IOException("不支援的設定版本，請先升級至 0.8");
+        if(cfg.optInt("configVersion")!=2)throw new IOException("不支援的設定版本");
+        boolean wasDirect="email".equals(cfg.optString("mode"));
+        if(Protocol.removeDirectMail(cfg)){
+            write(f,cfg);
+            if(wasDirect)log("[Settings] 已切換為本機暫存；請手動設定 GAS。");
+        }
         return cfg;
     }
     void config(JSONObject v)throws Exception{write(new File(root,"config.json"),v);}

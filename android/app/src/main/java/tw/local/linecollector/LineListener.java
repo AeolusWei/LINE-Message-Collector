@@ -39,6 +39,7 @@ public final class LineListener extends NotificationListenerService {
                 ListenerHealth.lastConnected=System.currentTimeMillis();
                 s.log("[Listener] 已連線");s.status();
                 HealthWorker.schedule(s.c,true);
+                ClockScheduler.ensure(s,cfg,false,false);
             }catch(Exception e){s.log("[Listener Config ERROR] "+e.getClass().getSimpleName());unbind(s);}
         }});
     }

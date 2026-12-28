@@ -1,6 +1,6 @@
 # Google Apps Script（GAS）接收端 1.1.1
 
-適用於 Android **1.0.0 正式 APK**，不必重新簽章、安裝新版 APK 或建立 Android OAuth 用戶端。手機仍選「GAS」，將 JSONL 批次 POST 至你自己的 Apps Script Web App。GAS 可存 Drive、用你的 Gmail 寄送 JSONL 附件，或兩者同時執行。
+適用於 Android **1.1.0 正式 APK**，不必重新簽章或建立 Android OAuth 用戶端。手機仍選「GAS」，將 JSONL 批次 POST 至你自己的 Apps Script Web App。GAS 可存 Drive、用你的 Gmail 寄送 JSONL 附件，或兩者同時執行。
 
 ## 1. 選擇傳送模式
 

@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter;
 
 /** Pure business logic shared with JVM tests. No Android dependency. */
 final class Protocol {
-    static final String VERSION = "1.0.0";
+    static final String VERSION = "1.1.0";
     static final int MAX_ROWS = 500, MAX_CHARS = 200000;
     static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     static String time(long t) { return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DATE_TIME); }
@@ -63,14 +63,19 @@ final class Protocol {
     static JSONObject defaults() throws JSONException {
         return new JSONObject().put("enabled",false).put("configVersion",2).put("mode","none").put("diagnosticEnabled",false)
           .put("url","").put("token","").put("folderUri","").put("chatIds",new JSONArray())
-          .put("emailSender","").put("emailRecipient","").put("archiveRetentionDays",7).put("uploadMinutes",60).put("logRetentionDays",7).put("ignoreSticker",true).put("ignoreEmoji",true).put("ignorePhoto",true);
+          .put("archiveRetentionDays",7).put("uploadMinutes",60).put("logRetentionDays",7).put("ignoreSticker",true).put("ignoreEmoji",true).put("ignorePhoto",true);
     }
     static String mode(JSONObject cfg){
         String m=cfg.optString("mode","none");
-        return "gas".equals(m)||"email".equals(m)?m:"none";
+        return "gas".equals(m)?"gas":"none";
     }
-    static boolean validEmail(String e){
-        return e!=null&&e.length()<=254&&e.matches("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+");
+    // One-way, fail-closed removal of the old phone-side direct mail settings.
+    // Keep the queue and all other settings, never silently enable a different destination.
+    static boolean removeDirectMail(JSONObject cfg) throws JSONException {
+        boolean changed=cfg.has("emailSender")||cfg.has("emailRecipient")||"email".equals(cfg.optString("mode"));
+        if("email".equals(cfg.optString("mode")))cfg.put("mode","none");
+        cfg.remove("emailSender");cfg.remove("emailRecipient");
+        return changed;
     }
     // Preserve ID when unchanged; a filtered payload receives a deterministic new batch ID.
     static JSONObject filtered(JSONObject original,JSONObject cfg)throws JSONException {

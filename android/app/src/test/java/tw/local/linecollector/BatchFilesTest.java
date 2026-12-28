@@ -39,7 +39,7 @@ public class BatchFilesTest {
     assertEquals(501,q.waitingRows());File f=q.rotate(now);assertEquals(row+"\n",q.payload(f).getString("content"));
     assertNull(q.rotate(now));
  }
- @Test public void filterStableIdAndMime()throws Exception{
+ @Test public void filterStableId()throws Exception{
     String name="LINE_BATCH_2026-12-25_12345678-1234-1234-1234-123456789012.jsonl";
     String one=row("c1","1234567890123456789","繁體中文\n多行").toString(),two=row("c2","2","private").toString();
     JSONObject b=new JSONObject().put("fileName",name).put("count",2).put("content",one+"\n"+two+"\n");
@@ -47,9 +47,6 @@ public class BatchFilesTest {
     JSONObject f=Protocol.filtered(b,cfg);assertEquals(1,f.getInt("count"));assertEquals(one+"\n",f.getString("content"));
     assertNotEquals(name,f.getString("fileName"));assertEquals(f.getString("fileName"),Protocol.filtered(b,cfg).getString("fileName"));
     assertEquals(f.getString("fileName"),Protocol.filtered(f,cfg).getString("fileName"));
-    String mime=new String(MailMime.create("sender@example.com","agent@example.com",f),StandardCharsets.US_ASCII);
-    assertTrue(mime.contains("To: agent@example.com\r\n"));assertTrue(mime.contains("filename=\""+f.getString("fileName")+"\""));
-    assertTrue(mime.contains(MailMime.b64(one+"\n")));assertFalse(mime.contains("private"));assertFalse(Protocol.validEmail("a@x.com\r\nBcc: z@x.com"));
  }
  @Test public void cleanupOnlyArchive()throws Exception{
     BatchFiles q=new BatchFiles(temp.newFolder());long now=System.currentTimeMillis();

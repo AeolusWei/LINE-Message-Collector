@@ -19,6 +19,7 @@ local.properties
 *.log
 config.json
 status.json
+clock.json
 send_status.json
 upload_state.json
 chatrooms.json

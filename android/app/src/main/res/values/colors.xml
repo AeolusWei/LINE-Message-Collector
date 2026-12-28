@@ -1,0 +1,16 @@
+<resources>
+    <color name="page">#F5F7F5</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#182A22</color>
+    <color name="muted">#52645B</color>
+    <color name="primary">#176B54</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="hero_bg">#DDEFE4</color>
+    <color name="hero_ink">#18583A</color>
+    <color name="hero_muted">#3A6150</color>
+    <color name="outline">#D5E0D9</color>
+    <color name="danger">#A32935</color>
+    <color name="danger_bg">#FFF2F1</color>
+    <color name="warning_bg">#FBEED2</color>
+    <color name="warning_ink">#674B13</color>
+</resources>

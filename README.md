@@ -1,52 +1,53 @@
 # LINE 訊息收集器（LINE Message Collector）
 
-**Android 原生 Java 正式版 1.0.0 · Android 8.0 以上 · GAS 1.1.1**
+**Android 原生 Java 1.1.0 · Android 8.0 以上 · GAS 1.1.1**
 
-輕量的 LINE 通知收集工具：在手機背景監聽已授權的 LINE 通知，依聊天室白名單保存 JSONL，並定時傳送到指定的電子郵件信箱或 Google Drive。適合將訊息交給 AI 助理整理重要公告、活動、待辦事項等。不是 LINE 完整聊天備份，也不需要 SQLite、訊息瀏覽介面或常駐畫面。
+輕量 LINE 通知收集工具：在手機背景監聽已授權的 LINE 通知，依聊天室白名單保存 UTF-8 JSONL，按固定時刻傳送至自己的 Google Apps Script（GAS）。GAS 可用部署者的 Gmail 寄送附件、儲存至 Google Drive，或兩者並行。適合將重要公告、活動及待辦事項交給 AI 助理整理。
 
 ## 下載與設定
 
 | 項目 | 連結 |
 |---|---|
-| 正式簽章 APK | **[LINECollector-1.0.0.apk](https://github.com/AeolusWei/LINE-Message-Collector/releases/download/v1.0.0/LINECollector-1.0.0.apk)** |
-| 發行頁面 | [GitHub Releases](https://github.com/AeolusWei/LINE-Message-Collector/releases) |
-| GAS 傳送（推薦：Drive、Email 或兩者） | **[Google Apps Script 完整設定教學](gas/README.md)** |
-| Android Gmail API 直寄（進階選用） | **[Gmail API、OAuth 與自行簽章教學](docs/GMAIL_API_SETUP.md)** |
-| Android 操作、存放位置與編譯 | [Android README](android/README.md) |
+| 正式 APK | [GitHub Releases](https://github.com/AeolusWei/LINE-Message-Collector/releases) |
+| GAS（Drive、Email 或兩者） | **[Google Apps Script 完整設定教學](gas/README.md)** |
+| Android 操作、儲存格式及編譯 | [Android README](android/README.md) |
 
-> **推薦使用 GAS**：可讓每位使用者從自己的 Gmail 寄送 JSONL 附件、保存至 Drive，或兩者皆用。公開 APK 不必重新簽章，亦無須建立 Android OAuth 用戶端。只有要從手機直接呼叫 Gmail API 的進階使用者，才需依教學自行設定 Android OAuth；公開 APK 的套件＋簽章目前已登錄於維護者的個人 OAuth 專案。
+所有寄信均由自己的 GAS 負責。不需提供手機 Google 帳號密碼、建立 Android OAuth 用戶端、綁定 APK 簽章或自行重包 APK。GAS 仍需依模式授權 Gmail／Drive。
 
 ## 第一次使用
 
-1. 下載並安裝 APK（若從 GitHub 安裝，Android 可能要求允許該下載來源安裝未知應用程式。僅安裝你確認來源可信的 APK）。
-2. 用手機檔案管理員在內部儲存空間的 Documents 建立 LINECollector 資料夾。開啟 App，點選系統通知存取設定，授權 LINE 訊息收集器，再選擇 Documents/LINECollector 資料夾。
-3. 確認 LINE 各聊天室的手機通知已開啟；如果電腦版設定會停用手機提醒，請先關閉該限制。視手機系統需求允許背景啟動與執行、避免過度省電限制。
-4. 先選擇「停用傳送（本機暫存）」，勾選「啟用收集與傳送」，儲存並關閉。等待新 LINE 通知自動登錄聊天室。
-5. 再開啟 App，勾選要收集的聊天室白名單（未勾選的訊息正文不儲存），可設定是否略過照片、貼圖、emoji。
-6. 選擇 GAS（支援 Drive、Email 或兩者）或進階 Android Gmail API 直寄（需透過相應教學設定），設定傳送間隔（15–1440 分鐘）、Archive 與 LOG 保留天數，儲存設定。若只想本機暫存，保持停用傳送。
-7. 收到測試訊息後，檢查 App 中的監聽、最後通知、待處理筆數及傳送狀態。排程可能受 Android 休眠延後。
+1. 從 Releases 下載正式簽章 APK 並安裝。只安裝可信任的來源。
+2. 在手機內部儲存空間建立 `Documents/LINECollector` 資料夾。開啟 App，點上方狀態卡片進入通知設定，授予通知存取權限。於「儲存與維護」選擇該資料夾。
+3. 確認 LINE 聊天室手機通知已開啟；若電腦版設定會抑制手機提醒，請先關閉該限制。依手機系統需要允許背景啟動與執行、避免過度省電限制。
+4. 在「傳送設定」選擇本機暫存，點「啟用收集與傳送」。關閉畫面後等待新 LINE 通知，聊天室將自動登錄。
+5. 再開啟 App，從「聊天室白名單」勾選要蒐集的聊天室並儲存；設定訊息篩選及保留期限。
+6. 依 [GAS 教學](gas/README.md) 安裝及部署服務。在 App「傳送設定」選擇 GAS，填寫 /exec 網址和 UPLOAD_TOKEN，設定固定上傳間隔（15–1440 分鐘）並儲存。
+7. 觀察主畫面的監聽、待傳訊息、下次預定上傳及最後成功上傳時間。等待白名單的新訊息，再確認 GAS 端收到資料。
+
+## 固定時刻排程
+
+以手機當地時間每天 00:00 為起點，例如每兩小時為 00:00、02:00、04:00……。若 14:00 的上傳延遲至 14:10，下次目標仍是 16:00。非整除一天的間隔在午夜重新起算。深度休眠可能使上傳延後；醒來時合併現有待傳資料，不逐次補跑錯過的時刻。無新訊息不寄信。不申請精準鬧鐘或強制喚醒手機。
 
 ## 功能
 
-- 單一聊天室白名單，依群組、社群、私人聊天室分類；已選優先，長按查看 ID。
-- 原生 NotificationListenerService、15 分鐘獨立健康檢查與自動重連。
-- GAS HTTP 上傳可存 Drive 或寄 Gmail JSONL 附件（或兩者）；進階使用者可直接用 Android Gmail API 寄信，也能停用傳送。
-- 訊息去重、不可變待傳批次、失敗保留並重試、按日期 Archive，自動清理過期 Archive／LOG。
-- 執行及傳送狀態摘要、診斷日誌與錯誤提示。
+- 狀態總覽、分區設定及系統深色模式；關閉畫面後不需要常駐操作介面。
+- 單一聊天室白名單，已選優先、依群組／社群／私人分類，可長按查看 ID。
+- 可略過貼圖、LINE 表情符號及照片通知；純 Unicode Emoji 和含文字的 Emoji 仍保留。
+- NotificationListenerService、獨立健康檢查與自動重連。
+- JSONL 去重、不可變待傳批次、失敗保留並重試、按日期 Archive、自動清理過期 Archive／LOG。
 
 ## 停止與恢復
 
-滑掉最近使用的 App 卡片不等於停止蒐集。若要停止，開啟 App 點「立即停止並關閉」，監聽、重連、排程停止，保留設定及待傳資料；已開始的傳送可能完成。重新開啟 App 並勾選啟用、儲存即可恢復。
+滑掉最近使用的 App 卡片不等於停止蒐集。在主畫面點「停止收集與傳送」，立即停止監聽、重連及排程，保留設定及待傳資料；已開始的傳送可能完成。重新開啟 App 點「啟用收集與傳送」即可恢復。點右上角「關閉」僅離開畫面，不停止背景服務。
+
+升級請直接覆蓋安裝相同簽章的正式 APK，不需解除安裝。原有 GAS 設定及待傳資料會保留；如果原本使用手機直接寄信，會自動改為本機暫存，請手動設定 GAS。
 
 ## 專案結構
 
 - [android/](android/)：Android 原生 App、Gradle、Java 單元測試。
 - [gas/](gas/)：Apps Script 接收端（Drive／Email）、設定範本、離線測試。
-- [docs/](docs/)：Gmail API 設定。
-- [GitHub Actions](https://github.com/AeolusWei/LINE-Message-Collector/actions)：自動編譯與測試。
+- [GitHub Actions](https://github.com/AeolusWei/LINE-Message-Collector/actions)：自動測試及 Android 建置。
 
 ## 隱私、安全及限制
 
-只蒐集手機已收到的 LINE 通知，非完整聊天紀錄。僅保存並轉送白名單中的訊息正文。通知可能未顯示、被其他裝置抑制或只含照片／貼圖通知文字；不保證完整性。只處理自己有權蒐集與分享的資料。
-
-使用 Gmail 的 OAuth 權限僅限寄送，不需要讀信、刪信或 Gmail 密碼。GAS 的 TOKEN 僅填在自己的手機與 Apps Script 指令碼屬性，不可公開。請勿將設定、金鑰、簽章私鑰、LINE 訊息或含敏感資料的 LOG 上傳 GitHub。
+本工具僅蒐集手機已收到的 LINE 通知，不是完整聊天備份。只保存白名單的訊息正文；圖片或貼圖可能只有通知文字。只處理自己有權蒐集及分享的資料。TOKEN 僅填在自己的手機及 GAS 指令碼屬性，請勿提交設定、私鑰、LINE 訊息或含敏感資訊的 LOG。

@@ -7,20 +7,10 @@ import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 
 public final class UploadWorker extends Worker {
     private static final Object UPLOAD_LOCK=new Object();
     public UploadWorker(@NonNull Context c,@NonNull WorkerParameters p){super(c,p);}
-    static void schedule(Context c,boolean enabled,int mins){
-        WorkManager wm=WorkManager.getInstance(c);
-        if(!enabled){wm.cancelUniqueWork("line-periodic");wm.cancelUniqueWork("line-start");return;}
-        PeriodicWorkRequest p=new PeriodicWorkRequest.Builder(UploadWorker.class,Math.max(15,mins),TimeUnit.MINUTES)
-          .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,10,TimeUnit.MINUTES).build();
-        wm.enqueueUniquePeriodicWork("line-periodic",ExistingPeriodicWorkPolicy.UPDATE,p);
-        OneTimeWorkRequest first=new OneTimeWorkRequest.Builder(UploadWorker.class).setBackoffCriteria(BackoffPolicy.EXPONENTIAL,10,TimeUnit.MINUTES).build();
-        wm.enqueueUniqueWork("line-start",ExistingWorkPolicy.KEEP,first);
-    }
     @NonNull @Override public Result doWork(){
         synchronized(UPLOAD_LOCK){
             Store s=new Store(getApplicationContext());
@@ -39,8 +29,7 @@ public final class UploadWorker extends Worker {
                     synchronized(Store.LOCK){
                         cfg=s.config();mode=Protocol.mode(cfg);
                         if(!Protocol.sendingEnabled(cfg)||isStopped())return Result.success();
-                        if("gas".equals(mode)&&(!Protocol.validUrl(cfg.optString("url"))||cfg.optString("token").length()<32)||
-                           "email".equals(mode)&&(!Protocol.validEmail(cfg.optString("emailSender"))||!Protocol.validEmail(cfg.optString("emailRecipient")))){
+                        if(!Protocol.validUrl(cfg.optString("url"))||cfg.optString("token").length()<32){
                             s.sendResult(mode,"error","傳送設定不完整",0);s.log("[Send ERROR] "+mode+" 設定不完整");return Result.success();
                         }
                         java.util.List<File> ready=BatchFiles.list(s.queue.pending);
@@ -53,30 +42,22 @@ public final class UploadWorker extends Worker {
                     }
                     int count=pending.getInt("count");JSONObject response=null;
                     if(count>0){
-                        if("gas".equals(mode)){
-                            response=send(cfg,pending);
-                            if(!Protocol.responseMatches(response,pending))throw new SendFailure("GAS 未確認批次");
-                        }else response=GmailTransport.send(s.c,cfg,pending);
+                        response=send(cfg,pending);
+                        if(!Protocol.responseMatches(response,pending))throw new SendFailure("GAS 未確認批次");
                     }
                     synchronized(Store.LOCK){
                         s.queue.acknowledge(queued,System.currentTimeMillis());
                         if(count>0){
                             Store.counters.put("uploaded",Store.counters.getOrDefault("uploaded",0L)+count);
                             s.sendResult(mode,"ok","",count);
-                            s.log(("email".equals(mode)?"[Email OK] ":"[Upload OK] ")+count+" 則 batch="+pending.getString("fileName")+
-                                ("gas".equals(mode)?" duplicate="+response.optBoolean("duplicate"):""));
+                            s.log("[Upload OK] "+count+" 則 batch="+pending.getString("fileName")+
+                                " duplicate="+response.optBoolean("duplicate"));
                         }else s.log("[Send skip] 批次已無符合白名單的訊息");
                         if(count<original.getInt("count"))s.log("[Send skip] 移除不再勾選的訊息 "+(original.getInt("count")-count)+" 則");
                         s.status();
                     }
                 }
                 return isStopped()?Result.success():Result.retry();
-            }catch(GmailTransport.AuthorizationNeeded e){
-                synchronized(Store.LOCK){
-                    s.sendResult(mode,"auth","需要重新授權 Gmail",0);
-                    s.log("[Email AUTH] 需要開啟設定重新授權 Gmail，保留待傳檔案");
-                }
-                return Result.retry();
             }catch(Exception e){
                 synchronized(Store.LOCK){
                     String detail=SendFailure.describe(e);
