@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+*.apk
+*.jks
+*.keystore
+*.log
+*.jsonl
+config.json
+status.json
+upload_state.json
+chatrooms.json
+
+# Fixed-signing keystore and encoded copies
+*.p12
+*.pfx
+*signing*.b64
+*signing*.base64

@@ -1,0 +1,30 @@
+# Android, build and local settings
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.b64
+*.base64
+.env
+.env.*
+# Private app data and temporary files
+*.jsonl
+*.log
+config.json
+status.json
+send_status.json
+upload_state.json
+chatrooms.json
+export_state.json
+google-services.json
+client_secret*.json
+credentials*.json
+token*.json
+.DS_Store

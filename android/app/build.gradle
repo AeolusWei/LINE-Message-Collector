@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+// Release credentials are supplied only via environment variables, never source control.
+def signingPath = System.getenv('LINECOLLECTOR_KEYSTORE_PATH')
+def signingPassword = System.getenv('LINECOLLECTOR_KEYSTORE_PASSWORD')
+def requireSigned = System.getenv('LINECOLLECTOR_REQUIRE_SIGNED') == 'true'
+def hasSigning = signingPath && signingPassword
+if (requireSigned && !hasSigning) {
+    throw new GradleException('Fixed signing credentials are missing')
+}
+android {
+    namespace 'tw.local.linecollector'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'tw.local.linecollector'
+        minSdk 26
+        targetSdk 35
+        versionCode 10
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (hasSigning) {
+            release {
+                storeFile file(signingPath)
+                storeType 'PKCS12'
+                storePassword signingPassword
+                keyAlias 'linecollector'
+                keyPassword signingPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (hasSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.work:work-runtime:2.10.0'
+    implementation 'com.google.android.gms:play-services-auth:21.4.0'
+    implementation 'androidx.documentfile:documentfile:1.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
