@@ -26,7 +26,7 @@ import java.util.*;
 public final class SettingsActivity extends Activity {
     private static final int PICK=120;
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private boolean visible,refreshPending,busy;
+    private boolean visible,refreshPending,busy,syncInProgress;
     private JSONObject current;
     private int bg,surface,ink,muted,primary,heroBg,heroInk,heroMuted,outline,danger,dangerBg,warningBg,warningInk;
     private TextView headline,subheading,waiting,nextDue,lastNotice,lastSend,sendDetail,roomsDetail,transportDetail,filterDetail,storageDetail;
@@ -227,7 +227,7 @@ public final class SettingsActivity extends Activity {
             final JSONObject result=saved;final String failure=error;
             runOnUiThread(()->{
                 busy=false;action.setEnabled(true);if(isDestroyed())return;
-                if(result!=null){current=result;renderConfig();if(storageFolder!=null)storageFolder.setText(current.optString("folderUri").isEmpty()?"尚未選擇資料夾":"Documents/LINECollector/");}if(failure!=null)toast(failure);
+                if(result!=null){current=result;renderConfig();updateStorageLabel();}if(failure!=null)toast(failure);
                 else if(closing){toast("已停止收集與傳送");finishAndRemoveTask();return;}
                 refreshStatus();
             });
@@ -241,10 +241,9 @@ public final class SettingsActivity extends Activity {
         showForm("監聽與通知",p,false,null);
     }
     private void startNow(){
-        if(!ListenerHealth.granted(this)||!new Store(this).hasFolder(current.optString("folderUri"))){
-            new AlertDialog.Builder(this).setTitle("啟用前請完成設定").setMessage("需要通知存取權限及 Documents/LINECollector 資料夾。")
-                .setNeutralButton("通知授權",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
-                .setNegativeButton("取消",null).setPositiveButton("儲存設定",(d,w)->showStorage()).show();return;
+        if(!ListenerHealth.granted(this)){
+            new AlertDialog.Builder(this).setTitle("啟用前請授權").setMessage("需要通知存取權限才能收集 LINE 通知。")
+                .setNegativeButton("取消",null).setPositiveButton("通知授權",(d,w)->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))).show();return;
         }
         if("gas".equals(Protocol.mode(current))&&(!Protocol.validUrl(current.optString("url"))||current.optString("token").length()<32)){showTransport();return;}
         new AlertDialog.Builder(this).setTitle("啟用收集與傳送？").setMessage("目前："+("gas".equals(Protocol.mode(current))?"GAS":"本機暫存")+"\n白名單 "+Protocol.ids(current.optJSONArray("chatIds")).size()+" 個聊天室。")
@@ -303,10 +302,9 @@ public final class SettingsActivity extends Activity {
         showForm("訊息篩選",p,true,()->{commit(c->c.put("ignoreSticker",sticker.isChecked()).put("ignoreEmoji",emoji.isChecked()).put("ignorePhoto",photo.isChecked()),false);return true;});
     }
     private void showStorage(){
-        LinearLayout p=form();add(p,txt("副本儲存路徑",13,muted,true),0);
-        storageFolder=txt(current.optString("folderUri").isEmpty()?"尚未選擇資料夾":"Documents/LINECollector/",15,ink,false);add(p,storageFolder,6);
-        add(p,txt("訊息保存在 App 私有空間；Documents 只有聊天室及日誌副本。",13,muted,false),6);
-        add(p,formButton("選擇 Documents/LINECollector",this::pickFolder),6);
+        LinearLayout p=form();add(p,txt("診斷副本（選用）",13,muted,true),0);
+        storageFolder=txt("",15,ink,false);updateStorageLabel();add(p,storageFolder,6);
+        add(p,txt("訊息保存在 App 私有空間，不需文件夾授權。需要查閱聊天室清單或 LOG 時，按同步才選擇 Documents/LINECollector。授權後會定期更新副本。",13,muted,false),6);
         EditText archive=input(p,"Archive 保留天數（0 不清理）",String.valueOf(current.optInt("archiveRetentionDays",7)),InputType.TYPE_CLASS_NUMBER);
         EditText logs=input(p,"LOG 保留天數（0 不清理）",String.valueOf(current.optInt("logRetentionDays",7)),InputType.TYPE_CLASS_NUMBER);
         Switch diagnostic=toggle(p,"詳細通知診斷（僅本機）",current.optBoolean("diagnosticEnabled"));
@@ -318,31 +316,59 @@ public final class SettingsActivity extends Activity {
             }catch(NumberFormatException e){toast("請輸入保留天數");return false;}
         });
     }
+    private void updateStorageLabel(){
+        if(storageFolder!=null)storageFolder.setText(current.optString("folderUri").isEmpty()?"尚未設定（不影響收集及傳送）":"Documents/LINECollector/");
+    }
     private void pickFolder(){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments"));
-        startActivityForResult(i,PICK);
+        if(isFinishing()||isDestroyed())return;
+        new AlertDialog.Builder(this).setTitle("同步診斷副本")
+            .setMessage("請在內部儲存空間的 Documents 中建立並選擇 LINECollector 專用資料夾。新授權的資料夾需為空白。取消不影響收集及傳送。")
+            .setNegativeButton("取消",null).setPositiveButton("選擇資料夾",(d,w)->{
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments"));
+                try{startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){toast("裝置不支援資料夾選擇");}
+            }).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null||syncInProgress)return;
         Uri u=data.getData();
-        try{
-            if(!"com.android.externalstorage.documents".equals(u.getAuthority())||!"primary:Documents/LINECollector".equals(DocumentsContract.getTreeDocumentId(u))){
-                toast("請先建立並選擇內部儲存空間 Documents/LINECollector");return;
-            }
-            DocumentFile d=DocumentFile.fromTreeUri(this,u);
-            if(d==null){toast("無法讀取資料夾");return;}
-            if(!u.toString().equals(current.optString("folderUri"))&&d.listFiles().length!=0){toast("請使用全新的空資料夾，避免覆蓋舊檔");return;}
-            getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            commit(c->c.put("folderUri",u.toString()),false);
-        }catch(Exception e){toast("無法保存資料夾權限");}
+        syncInProgress=true;
+        Store.IO.execute(()->{
+            String failure=null;JSONObject saved=null;
+            try{synchronized(Store.LOCK){
+                Store s=new Store(this);JSONObject cfg=s.config();
+                if(!"com.android.externalstorage.documents".equals(u.getAuthority())||!"primary:Documents/LINECollector".equals(DocumentsContract.getTreeDocumentId(u)))
+                    throw new java.io.IOException("請選擇內部儲存空間 Documents/LINECollector");
+                DocumentFile d=DocumentFile.fromTreeUri(this,u);
+                if(d==null||!d.isDirectory()||!d.canWrite())throw new java.io.IOException("資料夾無法寫入");
+                if(!u.toString().equals(cfg.optString("folderUri"))&&d.listFiles().length!=0)
+                    throw new java.io.IOException("請使用全新的空資料夾，避免覆蓋舊檔");
+                getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                cfg.put("folderUri",u.toString());s.config(cfg);saved=cfg;
+                s.cleanup(cfg);s.export(cfg,true);
+            }}catch(java.io.IOException e){failure=e.getMessage();}catch(Exception e){failure="無法保存授權或同步副本，請重試";}
+            final String error=failure;final JSONObject resultCfg=saved;
+            runOnUiThread(()->{syncInProgress=false;if(isFinishing()||isDestroyed())return;
+                if(resultCfg!=null){current=resultCfg;renderConfig();updateStorageLabel();}
+                toast(error==null?"已同步聊天室及 LOG":error);refreshStatus();
+            });
+        });
     }
     private void sync(){
+        if(syncInProgress)return;syncInProgress=true;
         Store.IO.execute(()->{
-            boolean ok=false;try{synchronized(Store.LOCK){Store s=new Store(this);JSONObject cfg=s.config();if(cfg.optString("folderUri").isEmpty())throw new Exception();s.cleanup(cfg);s.export(cfg,true);ok=true;}}
-            catch(Exception ignored){}final boolean done=ok;runOnUiThread(()->toast(done?"已同步聊天室及 LOG":"同步失敗，請先選擇資料夾"));
+            boolean choose=false,ok=false;
+            try{synchronized(Store.LOCK){
+                Store s=new Store(this);JSONObject cfg=s.config();
+                choose=s.exportFolder(cfg.optString("folderUri"))==null;
+                if(!choose){s.cleanup(cfg);s.export(cfg,true);ok=true;}
+            }}catch(Exception ignored){}
+            final boolean pick=choose,done=ok;runOnUiThread(()->{
+                syncInProgress=false;if(isFinishing()||isDestroyed())return;
+                if(pick)pickFolder();else toast(done?"已同步聊天室及 LOG":"同步失敗，請重試");
+            });
         });
     }
     private void choose(){

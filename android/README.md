@@ -1,10 +1,10 @@
-# LINE 訊息收集器 — Android 1.1.0
+# LINE 訊息收集器 — Android 1.1.1
 
 Android 原生 Java 應用程式（套件名稱 `tw.local.linecollector`，Android 8.0+）。使用 NotificationListenerService 取得已授權通知、WorkManager 每 15 分鐘健康檢查及固定時刻傳送，不需常駐畫面或持續 WakeLock。
 
 ## 使用
 
-安裝及初次設定見 [專案首頁](../README.md)。傳送方式可選本機暫存或 [GAS](../gas/README.md)，由自己的 Apps Script 存 Drive、寄 Gmail 附件或兩者。詳細診斷預設關閉，發生問題才開啟；診斷可能包含私人聊天室識別資訊，只留本機。
+安裝及初次設定見 [手機安裝與權限圖文教學](../docs/QUICKSTART.md)。傳送方式可選本機暫存或 [GAS](../gas/README.md)，由自己的 Apps Script 存 Drive、寄 Gmail 附件或兩者。詳細診斷預設關閉，發生問題才開啟；診斷可能包含私人聊天室識別資訊，只留本機。
 
 - 白名單：收到 LINE 通知後登錄聊天室，勾選需要的聊天室。顯示名稱與類型，長按查看完整 ID。
 - 篩選：可略過照片、貼圖、LINE 的 `(emoji)` 通知；純 Unicode Emoji 仍會收集。
@@ -25,9 +25,9 @@ Android 原生 Java 應用程式（套件名稱 `tw.local.linecollector`，Andro
 | files/data/chatrooms.json | 聊天室清單 |
 | files/data/logs/ | 執行及選用診斷日誌 |
 | files/config.json、status.json、send_status.json、clock.json | 設定、狀態與下次固定排程 |
-| Documents/LINECollector/ | 聊天室及 LOG 的可讀副本 |
+| Documents/LINECollector/ | 選用：聊天室及 LOG 的可讀副本 |
 
-每次排程傳送前或達批次大小上限（500 筆、200,000 UTF-8 bytes）會輪替目前蒐集檔為待傳批次。失敗時保留、稍後重試，成功才移入 Archive。傳送前重新檢查白名單；取消勾選的資料不會再傳送。Archive 與 LOG 預設各保留 7 天（0 不清理），不清理 pending。Documents 不保存訊息正文或 TOKEN，只同步聊天室及 LOG。
+每次排程傳送前或達批次大小上限（500 筆、200,000 UTF-8 bytes）會輪替目前蒐集檔為待傳批次。失敗時保留、稍後重試，成功才移入 Archive。傳送前重新檢查白名單；取消勾選的資料不會再傳送。Archive 與 LOG 預設各保留 7 天（0 不清理），不清理 pending。Documents 不保存訊息正文或 TOKEN，只同步聊天室及 LOG。首次手動同步才選擇並授權專用空白目錄；未授權、取消或失去授權不會妨礙收集與上傳。已有有效授權時沿用，背景工作定期更新副本。
 
 ## JSONL 格式
 

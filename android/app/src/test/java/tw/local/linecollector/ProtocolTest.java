@@ -41,5 +41,11 @@ public class ProtocolTest {
    assertEquals("text",Protocol.type("👍😂❤️",false));assertEquals("text",Protocol.type("Hello 😊",false));assertTrue(Protocol.keep(cfg,"text"));
    assertEquals("sticker",Protocol.type("sticker text",true));assertEquals("photo",Protocol.type("A傳送了照片",false));
  }
+ @Test public void optionalDocumentsDoNotControlSending()throws Exception{
+   JSONObject cfg=Protocol.defaults().put("enabled",true).put("mode","gas");
+   assertEquals("",cfg.getString("folderUri"));assertTrue(Protocol.sendingEnabled(cfg));
+   cfg.put("folderUri","content://example/revoked");assertTrue(Protocol.sendingEnabled(cfg));
+   cfg.put("enabled",false);assertFalse(Protocol.sendingEnabled(cfg));
+ }
  @Test public void safeDefaults()throws Exception{JSONObject c=Protocol.defaults();assertFalse(c.getBoolean("enabled"));assertEquals("none",Protocol.mode(c));assertEquals(0,c.getJSONArray("chatIds").length());assertTrue(Protocol.validUrl("https://script.google.com/macros/s/ABC_1/exec"));assertFalse(Protocol.validUrl("http://script.google.com/macros/s/ABC/exec"));}
 }

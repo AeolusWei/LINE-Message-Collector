@@ -135,13 +135,21 @@ final class Store {
         for(UriPermission p:c.getContentResolver().getPersistedUriPermissions())if(p.getUri().toString().equals(uri)&&p.isReadPermission()&&p.isWritePermission())return true;
         return false;
     }
+    /** A missing, revoked or unusable optional destination is never a collection prerequisite. */
+    DocumentFile exportFolder(String uri){
+        try{
+            if(!hasFolder(uri))return null;
+            DocumentFile d=DocumentFile.fromTreeUri(c,Uri.parse(uri));
+            return d!=null&&d.isDirectory()&&d.canWrite()?d:null;
+        }catch(Exception ignored){return null;}
+    }
     /** Only own generated files; never read shared snapshots back as authoritative data. */
     void export(JSONObject cfg,boolean force)throws Exception{
         long now=System.currentTimeMillis();
         if(!force&&now-lastExport<300000)return;
-        String uri=cfg.optString("folderUri");if(uri.isEmpty())return;
-        if(!hasFolder(uri))throw new IOException("資料夾授權已失效");
-        DocumentFile dir=DocumentFile.fromTreeUri(c,Uri.parse(uri));if(dir==null||!dir.isDirectory()||!dir.canWrite())throw new IOException("資料夾無法寫入");
+        String uri=cfg.optString("folderUri");
+        DocumentFile dir=exportFolder(uri);
+        if(dir==null){if(force)throw new IOException("資料夾尚未授權或無法寫入");return;}
         DocumentFile ld=dir.findFile("logs");if(ld==null)ld=dir.createDirectory("logs");if(ld==null||!ld.isDirectory())throw new IOException("logs 無法建立");
         File manifestFile=new File(root,"export_state.json");
         JSONObject m=read(manifestFile,new JSONObject());if(!uri.equals(m.optString("uri")))m=new JSONObject().put("uri",uri);

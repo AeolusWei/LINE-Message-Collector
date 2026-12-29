@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter;
 
 /** Pure business logic shared with JVM tests. No Android dependency. */
 final class Protocol {
-    static final String VERSION = "1.1.0";
+    static final String VERSION = "1.1.1";
     static final int MAX_ROWS = 500, MAX_CHARS = 200000;
     static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     static String time(long t) { return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DATE_TIME); }

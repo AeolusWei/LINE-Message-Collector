@@ -1,6 +1,8 @@
 # Google Apps Script（GAS）接收端 1.1.1
 
-適用於 Android **1.1.0 正式 APK**，不必重新簽章或建立 Android OAuth 用戶端。手機仍選「GAS」，將 JSONL 批次 POST 至你自己的 Apps Script Web App。GAS 可存 Drive、用你的 Gmail 寄送 JSONL 附件，或兩者同時執行。
+適用於 Android **1.1.1 APK**，不必重新簽章或建立 Android OAuth 用戶端。手機仍選「GAS」，將 JSONL 批次 POST 至你自己的 Apps Script Web App。GAS 可存 Drive、用你的 Gmail 寄送 JSONL 附件，或兩者同時執行。
+
+第一次使用建議先依照 **[GAS 零基礎圖文教學](QUICKSTART.md)** 逐步建置。
 
 ## 1. 選擇傳送模式
 
@@ -86,9 +88,9 @@ POST 必須包含正確 TOKEN，檔名、JSONL 和資料量經驗證後才會處
 
 ## 6. 手機設定與傳送
 
-1. 安裝 [官方 APK](https://github.com/AeolusWei/LINE-Message-Collector/releases/tag/v1.0.0)，授權 Android 通知存取及 Documents/LINECollector。
-2. 勾選啟用收集並儲存，等待 LINE 通知自動登錄聊天室；再開啟設定勾選聊天室白名單。
-3. 傳送方式選 **GAS**，填 /exec 網址、相同 TOKEN、傳送間隔。儲存並關閉，等待白名單訊息及排程。
+1. 安裝 [官方 APK](https://github.com/AeolusWei/LINE-Message-Collector/releases/latest)，授權 Android 通知存取。Documents/LINECollector 診斷副本授權為選用，不影響收集與傳送。詳見 [手機圖文教學](../docs/QUICKSTART.md)。
+2. 點「啟用收集與傳送」並確認，等待 LINE 通知自動登錄聊天室；再開啟設定勾選聊天室白名單。
+3. 「傳送設定」選 **Google Apps Script**，填 /exec 網址、相同 TOKEN、傳送間隔。儲存並關閉，等待白名單訊息及排程。
 4. Drive 模式：Raw inbox 出現批次；執行 mergeNow 或等待排程，移入 archive/日期並產生 Reader 資料。只把 Reader 分享給經授權的指定帳號。
 5. Email 模式：收件端收到原始 UTF-8 JSONL 附件，部署者的 Gmail 也有寄件紀錄；若寄給同一 Gmail 帳號，通常是同一信件的 Inbox／Sent 標籤。Email-only 不將原始訊息或日誌寫入 Drive，只在 Script Properties 暫存小型批次成功確認資訊。
 
