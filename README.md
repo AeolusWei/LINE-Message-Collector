@@ -2,7 +2,7 @@
 
 ![倉鼠 App 圖示](android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png)
 
-**Android 原生 Java 1.1.1 · Android 8.0 以上 · GAS 1.1.1**
+**Android 原生 Java 1.1.1 · Android 8.0 以上 · GAS 1.1.1 · [MIT License](LICENSE)**
 
 輕量 LINE 通知收集工具：在手機背景監聽已授權的 LINE 通知，依聊天室白名單保存 UTF-8 JSONL，按固定時刻傳送至自己的 Google Apps Script（GAS）。GAS 可用部署者的 Gmail 寄送附件、儲存至 Google Drive，或兩者並行。適合將重要公告、活動及待辦事項交給 AI 助理整理。
 
@@ -16,6 +16,7 @@
 | 第一次使用（推薦） | **[手機安裝與權限圖文教學](docs/QUICKSTART.md)** |
 | GAS（Drive、Email 或兩者） | **[GAS 零基礎圖文教學](gas/QUICKSTART.md)** · [完整參數與進階設定](gas/README.md) |
 | Android 操作、儲存格式及編譯 | [Android README](android/README.md) |
+| 隱私及開源授權 | [隱私權與資料處理說明](PRIVACY.md) · [MIT License](LICENSE) · [第三方元件授權](THIRD_PARTY_NOTICES.md) |
 
 所有寄信均由自己的 GAS 負責。不需提供手機 Google 帳號密碼、建立 Android OAuth 用戶端、綁定 APK 簽章或自行重包 APK。GAS 仍需依模式授權 Gmail／Drive。
 
@@ -56,4 +57,16 @@
 
 ## 隱私、安全及限制
 
-本工具僅蒐集手機已收到的 LINE 通知，不是完整聊天備份。只保存白名單的訊息正文；圖片或貼圖可能只有通知文字。只處理自己有權蒐集及分享的資料。TOKEN 僅填在自己的手機及 GAS 指令碼屬性，請勿提交設定、私鑰、LINE 訊息或含敏感資訊的 LOG。
+本工具僅蒐集手機已收到的 LINE 通知，不是完整聊天備份。未勾選的聊天室仍會在本機登錄名稱及 ID，供白名單選擇；只保存白名單中符合篩選條件的訊息正文。圖片或貼圖可能只有通知文字。
+
+本專案沒有由維護者代管的訊息接收伺服器或自動回傳診斷機制。啟用 GAS 時，訊息傳送至使用者自行設定的 Apps Script，並依部署設定存入 Drive 或寄至指定信箱。只處理自己有權蒐集及分享的資料。TOKEN 僅填在自己的手機及 GAS 指令碼屬性，請勿提交設定、私鑰、LINE 訊息或含敏感資訊的 LOG。
+
+詳細權限、資料流向、保留期限及刪除方式請見 [PRIVACY.md](PRIVACY.md)。
+
+## 授權及免責聲明
+
+本專案自有程式碼及文件採用 [MIT License](LICENSE)，Copyright © 2026 AeolusWei。允許依 MIT 條款使用、修改與再散布（含商業使用），再散布須保留著作權與授權聲明。第三方依賴仍適用其原有授權，詳見 [第三方元件及授權說明](THIRD_PARTY_NOTICES.md)。
+
+程式依現狀提供，不保證訊息收集完整、傳送準時或持續運作；相關責任依 LICENSE 及適用法律處理。不宜作為唯一備份或緊急通知系統。
+
+本專案非 LINE 或 Google 官方產品，亦未獲其委託、贊助或背書。相關品牌及商標屬其各自權利人；使用者自行確認通知收集及傳送具備合法權限，並遵守相關服務使用條款。
