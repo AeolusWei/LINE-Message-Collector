@@ -90,6 +90,10 @@ Email 是收到手機的批次即寄信，不需要另外設定寄送排程。Dr
 - Email：收到主旨帶 [LINECollector]、附件 .jsonl 的信件。
 - Drive：Raw/inbox 收到批次，整理後移至 Raw/archive；Reader/daily 及 latest 出現對應聊天室檔案。可執行 mergeNow 立即整理一次。
 
+### 交給 AI 整理
+
+完成上傳驗證後，複製適用的 **[Email 版 AI 提示詞](../docs/AI_PROMPT_EMAIL.md)** 或 **[Google Drive 版 AI 提示詞](../docs/AI_PROMPT_DRIVE.md)**，讓 AI Agent 建立普通腳本先解析 JSONL、去重及產生精簡逐字稿，再整理重要訊息。此方式不必每次將全部 JSONL 欄位交給 AI；不用變更 GAS 程式碼。
+
 ## 8. 選用：Drive 自動清理
 
 只有 Drive 模式才需要。預設不自動清理，建議先操作並看清範圍：

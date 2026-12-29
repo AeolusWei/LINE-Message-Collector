@@ -128,6 +128,10 @@ Reader/
 
 每行獨立 JSON 物件，UTF-8；使用 chatId + messageId 去重，以 timestamp（Unix 毫秒）排序。Latest 取最近 LATEST_HOURS 的資料，Daily 依 TIME_ZONE 分日期。可先讀 index.json 找各聊天室檔案。原始批次只有在 Reader 發布成功後才封存；同名同內容重試不重複存檔。同名內容衝突會拒絕。若保留期過後重送舊批次，仍須以訊息鍵去重。如需修復 Reader 索引，在確認資料後執行 `rebuildAiIndex`。
 
+### 給 AI 的通用提示詞
+
+依實際傳送模式使用 [Email 版提示詞](../docs/AI_PROMPT_EMAIL.md) 或 [Google Drive 版提示詞](../docs/AI_PROMPT_DRIVE.md)，先由腳本進行增量解析、雜湊／訊息鍵去重及近 48 小時逐字稿，再交給 AI 整理。Drive 版優先用 Reader 的 Daily 與 index，Latest 依設定可能只有 24 小時；不需提供 Raw 資料夾或寫入權限。Email 版的信件清理為選用、預設關閉。
+
 ## 9. 問題排查
 
 | 現象 | 檢查 |

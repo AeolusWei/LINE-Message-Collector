@@ -16,6 +16,7 @@
 | 第一次使用（推薦） | **[手機安裝與權限圖文教學](docs/QUICKSTART.md)** |
 | GAS（Drive、Email 或兩者） | **[GAS 零基礎圖文教學](gas/QUICKSTART.md)** · [完整參數與進階設定](gas/README.md) |
 | Android 操作、儲存格式及編譯 | [Android README](android/README.md) |
+| 交給 AI 整理（通用提示詞） | **[Email 版](docs/AI_PROMPT_EMAIL.md)** · **[Google Drive 版](docs/AI_PROMPT_DRIVE.md)** |
 | 隱私及開源授權 | [隱私權與資料處理說明](PRIVACY.md) · [MIT License](LICENSE) · [第三方元件授權](THIRD_PARTY_NOTICES.md) |
 
 所有寄信均由自己的 GAS 負責。不需提供手機 Google 帳號密碼、建立 Android OAuth 用戶端、綁定 APK 簽章或自行重包 APK。GAS 仍需依模式授權 Gmail／Drive。
@@ -29,6 +30,15 @@
 5. 再開啟 App，從「聊天室白名單」勾選要蒐集的聊天室並儲存；設定訊息篩選及保留期限。
 6. 依 [GAS 圖文教學](gas/QUICKSTART.md) 安裝及部署服務。在 App「傳送設定」選擇 GAS，填寫 /exec 網址和 UPLOAD_TOKEN，設定固定上傳間隔（15–1440 分鐘）並儲存。
 7. 觀察主畫面的監聽、待傳訊息、下次預定上傳及最後成功上傳時間。等待白名單的新訊息，再確認 GAS 端收到資料。
+
+## 交給 AI 整理：先用腳本減少上下文
+
+建議不要直接把整份 JSONL 交給 AI。請將對應提示詞複製給有程式執行與資料讀取能力的 AI Agent，讓它先用普通腳本下載、解析、去重及增量入庫，再輸出按聊天室分段的精簡逐字稿（預設正文最近 48 小時、去重紀錄 30 天），最後由 AI 摘要重要公告、活動、待辦等資訊。這保留 JSONL 的通用格式，避免每次重複傳入所有欄位及歷史內容。
+
+- **[Email 版提示詞](docs/AI_PROMPT_EMAIL.md)**：搜尋已授權信箱中的 LINECollector 批次、附件 SHA-256 與訊息鍵去重；選用已入庫信件清理（預設關閉）。
+- **[Google Drive 版提示詞](docs/AI_PROMPT_DRIVE.md)**：讀取 Reader 的 index、status 及相交時段的 Daily；優先依雜湊增量處理，不需要分享 Raw 或授予 Drive 寫入權限。
+
+依 AI 平台能力實作，不需要改動 Android 或 GAS。純腳本處理不需 LLM 推論，但 AI 工具調用及摘要仍可能消耗 Token。請以取得授權的資料來源為限。
 
 ## 固定時刻排程
 
